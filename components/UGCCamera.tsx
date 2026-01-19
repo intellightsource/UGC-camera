@@ -51,14 +51,14 @@ const FILTERS: Record<FilterOption, { label: string; css: string }> = {
   warm: { label: "Warm", css: "sepia(0.35) saturate(1.2)" },
   cool: { label: "Cool", css: "hue-rotate(180deg) saturate(1.1)" },
   bw: { label: "B&W", css: "grayscale(1) contrast(1.1)" },
-  pop: { label: "Pop", css: "contrast(1.2) saturate(1.3)" }
+  pop: { label: "Pop", css: "contrast(1.2) saturate(1.3)" },
 };
 
 const MIME_CANDIDATES = [
   "video/mp4;codecs=avc1",
   "video/webm;codecs=vp9,opus",
   "video/webm;codecs=vp8,opus",
-  "video/webm"
+  "video/webm",
 ];
 
 const formatDuration = (durationMs: number) => {
@@ -93,28 +93,36 @@ export default function UGCCamera({
   onError,
   onPermissionChange,
   onRecordingStart,
-  onRecordingStop
+  onRecordingStop,
 }: UGCCameraProps) {
   const [recorderState, setRecorderState] = useState<RecorderState>("idle");
-  const [permissionState, setPermissionState] = useState<PermissionState>("unknown");
+  const [permissionState, setPermissionState] =
+    useState<PermissionState>("unknown");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [availableDevices, setAvailableDevices] = useState<MediaDeviceInfo[]>([]);
+  const [availableDevices, setAvailableDevices] = useState<MediaDeviceInfo[]>(
+    [],
+  );
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>("");
-  const [facingMode, setFacingMode] = useState<"user" | "environment">("environment");
+  const [facingMode, setFacingMode] = useState<"user" | "environment">(
+    "environment",
+  );
   const [countdownSeconds, setCountdownSeconds] = useState<number>(0);
-  const [countdownRemaining, setCountdownRemaining] = useState<number | null>(null);
+  const [countdownRemaining, setCountdownRemaining] = useState<number | null>(
+    null,
+  );
   const [durationMs, setDurationMs] = useState<number>(0);
   const [filter, setFilter] = useState<FilterOption>("none");
   const [showGrid, setShowGrid] = useState<boolean>(false);
   const [showCenterLine, setShowCenterLine] = useState<boolean>(false);
   const [recordedUrl, setRecordedUrl] = useState<string | null>(null);
   const [recordedBlob, setRecordedBlob] = useState<Blob | null>(null);
-  const [captureSize, setCaptureSize] = useState<{ width: number; height: number }>(
-    { width: 0, height: 0 }
-  );
+  const [captureSize, setCaptureSize] = useState<{
+    width: number;
+    height: number;
+  }>({ width: 0, height: 0 });
   const [isMobile, setIsMobile] = useState<boolean>(false);
   const [frameSize, setFrameSize] = useState<{ width: number; height: number }>(
-    { width: 0, height: 0 }
+    { width: 0, height: 0 },
   );
 
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -175,7 +183,9 @@ export default function UGCCamera({
     }
 
     const devices = await navigator.mediaDevices.enumerateDevices();
-    const videoInputs = devices.filter((device) => device.kind === "videoinput");
+    const videoInputs = devices.filter(
+      (device) => device.kind === "videoinput",
+    );
     setAvailableDevices(videoInputs);
     if (!isMobile && videoInputs.length && !selectedDeviceId) {
       setSelectedDeviceId(videoInputs[0].deviceId);
@@ -184,7 +194,10 @@ export default function UGCCamera({
 
   const setupStream = async () => {
     if (!navigator.mediaDevices?.getUserMedia) {
-      reportError("unsupported", "This browser does not support camera capture.");
+      reportError(
+        "unsupported",
+        "This browser does not support camera capture.",
+      );
       return;
     }
 
@@ -201,8 +214,8 @@ export default function UGCCamera({
           deviceId: useDeviceId ? { exact: selectedDeviceId } : undefined,
           width: { ideal: 720 },
           height: { ideal: 1280 },
-          aspectRatio: { ideal: 9 / 16 }
-        }
+          aspectRatio: { ideal: 9 / 16 },
+        },
       };
 
       const stream = await navigator.mediaDevices.getUserMedia(constraints);
@@ -216,7 +229,7 @@ export default function UGCCamera({
       const trackSettings = stream.getVideoTracks()[0]?.getSettings();
       setCaptureSize({
         width: trackSettings?.width ?? 0,
-        height: trackSettings?.height ?? 0
+        height: trackSettings?.height ?? 0,
       });
 
       setPermissionState("granted");
@@ -228,13 +241,16 @@ export default function UGCCamera({
       if (name === "NotAllowedError" || name === "PermissionDeniedError") {
         setPermissionState("denied");
         onPermissionChange?.("denied");
-        reportError("permission_denied", "Camera or microphone permission denied.");
+        reportError(
+          "permission_denied",
+          "Camera or microphone permission denied.",
+        );
       } else if (name === "NotFoundError" || name === "DevicesNotFoundError") {
         reportError("no_device", "No camera device was found.");
       } else if (name === "NotReadableError") {
         reportError(
           "device_busy",
-          "Camera is busy or unavailable. Close other apps using the camera."
+          "Camera is busy or unavailable. Close other apps using the camera.",
         );
       } else {
         reportError("unknown", "Unable to start the camera.");
@@ -254,10 +270,12 @@ export default function UGCCamera({
     recordingStartRef.current = null;
   };
 
-  const buildSaveMetadata = (mimeType: string, finalDurationMs: number): SaveMetadata => {
-    const trackFacing = streamRef.current
-      ?.getVideoTracks()[0]
-      ?.getSettings().facingMode as "user" | "environment" | undefined;
+  const buildSaveMetadata = (
+    mimeType: string,
+    finalDurationMs: number,
+  ): SaveMetadata => {
+    const trackFacing = streamRef.current?.getVideoTracks()[0]?.getSettings()
+      .facingMode as "user" | "environment" | undefined;
 
     return {
       durationMs: finalDurationMs,
@@ -265,14 +283,14 @@ export default function UGCCamera({
       height: captureSize.height || videoRef.current?.videoHeight || 0,
       mimeType,
       cameraFacing: trackFacing || facingMode || "unknown",
-      createdAt: new Date().toISOString()
+      createdAt: new Date().toISOString(),
     };
   };
 
   const handleSaveBlob = (blob: Blob, finalDurationMs: number) => {
     const extension = blob.type.includes("mp4") ? "mp4" : "webm";
     const file = new File([blob], `ugc_${Date.now()}.${extension}`, {
-      type: blob.type
+      type: blob.type,
     });
 
     onSave?.(file, buildSaveMetadata(blob.type, finalDurationMs));
@@ -341,7 +359,7 @@ export default function UGCCamera({
     if (mimeType === null) {
       reportError(
         "unsupported",
-        "MediaRecorder is not supported in this browser."
+        "MediaRecorder is not supported in this browser.",
       );
       return;
     }
@@ -357,7 +375,7 @@ export default function UGCCamera({
       const audioTrack = stream.getAudioTracks()[0];
       recordingStream = new MediaStream([
         ...canvasStream.getVideoTracks(),
-        ...(audioTrack ? [audioTrack] : [])
+        ...(audioTrack ? [audioTrack] : []),
       ]);
     }
 
@@ -365,7 +383,7 @@ export default function UGCCamera({
 
     const recorder = new MediaRecorder(
       recordingStream,
-      mimeType ? { mimeType } : undefined
+      mimeType ? { mimeType } : undefined,
     );
     recorderRef.current = recorder;
 
@@ -376,7 +394,8 @@ export default function UGCCamera({
     };
 
     recorder.onstop = () => {
-      const recordedMime = mimeType || chunksRef.current[0]?.type || "video/webm";
+      const recordedMime =
+        mimeType || chunksRef.current[0]?.type || "video/webm";
       const blob = new Blob(chunksRef.current, { type: recordedMime });
       const finalDurationMs =
         durationRef.current ||
@@ -395,7 +414,10 @@ export default function UGCCamera({
         setRecorderState("ready");
       }
       onRecordingStop?.();
-      if (recordingStreamRef.current && recordingStreamRef.current !== streamRef.current) {
+      if (
+        recordingStreamRef.current &&
+        recordingStreamRef.current !== streamRef.current
+      ) {
         for (const track of recordingStreamRef.current.getTracks()) {
           track.stop();
         }
@@ -549,11 +571,15 @@ export default function UGCCamera({
       if (recordedUrl) {
         URL.revokeObjectURL(recordedUrl);
       }
-      navigator.mediaDevices?.removeEventListener("devicechange", refreshDevices);
+      navigator.mediaDevices?.removeEventListener(
+        "devicechange",
+        refreshDevices,
+      );
     };
   }, [facingMode, selectedDeviceId, isMobile]);
 
-  const supportsRecording = typeof window !== "undefined" && "MediaRecorder" in window;
+  const supportsRecording =
+    typeof window !== "undefined" && "MediaRecorder" in window;
   const shouldMirror = mirrorUserPreview && facingMode === "user";
 
   return (
@@ -562,7 +588,7 @@ export default function UGCCamera({
         className="ugc-camera__frame"
         style={{
           width: frameSize.width ? `${frameSize.width}px` : "100%",
-          height: frameSize.height ? `${frameSize.height}px` : "100%"
+          height: frameSize.height ? `${frameSize.height}px` : "100%",
         }}
       >
         <video
@@ -579,7 +605,26 @@ export default function UGCCamera({
         {showCenterLine && <div className="ugc-camera__centerline" />}
 
         {countdownRemaining !== null && (
-          <div className="ugc-camera__countdown">{countdownRemaining}</div>
+          <div className="ugc-camera__countdown">
+            <div className="ugc-camera__countdown-film" aria-hidden>
+              <div className="ugc-camera__film-tile ugc-camera__film-logo">
+                <div className="ugc-camera__film-logo-text">Film Countdown</div>
+              </div>
+              <div className="ugc-camera__film-tile">2</div>
+              <div className="ugc-camera__film-tile">1</div>
+              <div className="ugc-camera__film-tile">4</div>
+              <div className="ugc-camera__film-tile">3</div>
+              <div className="ugc-camera__film-tile ugc-camera__film-target" />
+              <div className="ugc-camera__film-tile">7</div>
+              <div className="ugc-camera__film-tile">6</div>
+              <div className="ugc-camera__film-tile">5</div>
+              <div className="ugc-camera__film-tile ugc-camera__film-target" />
+              <div className="ugc-camera__film-tile">0</div>
+              <div className="ugc-camera__film-tile">9</div>
+              <div className="ugc-camera__film-tile">8</div>
+            </div>
+            <span>{countdownRemaining}</span>
+          </div>
         )}
 
         {recorderState === "reviewing" && recordedUrl && (
@@ -599,8 +644,8 @@ export default function UGCCamera({
         {recorderState !== "reviewing" && (
           <div className="ugc-camera__overlay">
             <div className="ugc-camera__topbar">
-              <div className="ugc-camera__controls">
-                {isMobile ? (
+              <div className="ugc-camera__controls ugc-camera__controls--start">
+                {isMobile && (
                   <button
                     className="ugc-camera__button"
                     onClick={handleFlip}
@@ -608,26 +653,90 @@ export default function UGCCamera({
                   >
                     Flip
                   </button>
-                ) : (
-                  availableDevices.length > 1 && (
-                    <label className="ugc-camera__pill">
-                      Camera
-                      <select
-                        className="ugc-camera__select"
-                        value={selectedDeviceId}
-                        onChange={(event) => handleDeviceChange(event.target.value)}
-                      >
-                        {availableDevices.map((device) => (
-                          <option key={device.deviceId} value={device.deviceId}>
-                            {device.label || `Camera ${device.deviceId.slice(0, 4)}`}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )
                 )}
               </div>
-              <div className="ugc-camera__controls">
+              <div className="ugc-camera__controls ugc-camera__controls--center">
+                {!isMobile && availableDevices.length > 1 && (
+                  <label className="ugc-camera__pill">
+                    Camera
+                    <select
+                      className="ugc-camera__select"
+                      value={selectedDeviceId}
+                      onChange={(event) =>
+                        handleDeviceChange(event.target.value)
+                      }
+                    >
+                      {availableDevices.map((device) => (
+                        <option key={device.deviceId} value={device.deviceId}>
+                          {device.label ||
+                            `Camera ${device.deviceId.slice(0, 4)}`}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
+              <div className="ugc-camera__controls ugc-camera__controls--end" />
+            </div>
+
+            <div className="ugc-camera__bottom-stack">
+              <div className="ugc-camera__bottombar ugc-camera__bottombar--secondary">
+                <div className="ugc-camera__controls">
+                  <button
+                    className="ugc-camera__button"
+                    onClick={() => setShowGrid((value) => !value)}
+                  >
+                    Grid
+                  </button>
+                  <button
+                    className="ugc-camera__button"
+                    onClick={() => setShowCenterLine((value) => !value)}
+                  >
+                    Center
+                  </button>
+                  <button
+                    className="ugc-camera__button"
+                    onClick={() =>
+                      setFilter((current) => {
+                        const keys = Object.keys(FILTERS) as FilterOption[];
+                        const index = keys.indexOf(current);
+                        return keys[(index + 1) % keys.length];
+                      })
+                    }
+                  >
+                    Filter: {FILTERS[filter].label}
+                  </button>
+                </div>
+              </div>
+
+              <div className="ugc-camera__bottombar ugc-camera__bottombar--primary">
+                {recorderState === "recording" ? (
+                  <div className="ugc-camera__status">
+                    <span className="ugc-camera__dot" />
+                    {formatDuration(durationMs)}
+                  </div>
+                ) : (
+                  <div className="ugc-camera__status">
+                    {permissionState === "granted" ? "Ready" : "Permission"}
+                  </div>
+                )}
+                {recorderState === "countingDown" ? (
+                  <button
+                    className="ugc-camera__record"
+                    data-recording="false"
+                    onClick={cancelCountdown}
+                  />
+                ) : (
+                  <button
+                    className="ugc-camera__record"
+                    data-recording={recorderState === "recording"}
+                    onClick={startRecording}
+                    disabled={
+                      !supportsRecording ||
+                      recorderState === "requestingPermission"
+                    }
+                  />
+                )}
                 <label className="ugc-camera__pill">
                   Countdown
                   <select
@@ -645,61 +754,6 @@ export default function UGCCamera({
                     ))}
                   </select>
                 </label>
-              </div>
-            </div>
-
-            <div className="ugc-camera__bottombar">
-              <div className="ugc-camera__controls">
-                <button
-                  className="ugc-camera__button"
-                  onClick={() => setShowGrid((value) => !value)}
-                >
-                  Grid
-                </button>
-                <button
-                  className="ugc-camera__button"
-                  onClick={() => setShowCenterLine((value) => !value)}
-                >
-                  Center
-                </button>
-                <button
-                  className="ugc-camera__button"
-                  onClick={() =>
-                    setFilter((current) => {
-                      const keys = Object.keys(FILTERS) as FilterOption[];
-                      const index = keys.indexOf(current);
-                      return keys[(index + 1) % keys.length];
-                    })
-                  }
-                >
-                  Filter: {FILTERS[filter].label}
-                </button>
-              </div>
-            </div>
-
-            <div className="ugc-camera__bottombar">
-              {recorderState === "recording" && (
-                <div className="ugc-camera__status">
-                  <span className="ugc-camera__dot" />
-                  {formatDuration(durationMs)}
-                </div>
-              )}
-              {recorderState === "countingDown" ? (
-                <button
-                  className="ugc-camera__record"
-                  data-recording="false"
-                  onClick={cancelCountdown}
-                />
-              ) : (
-                <button
-                  className="ugc-camera__record"
-                  data-recording={recorderState === "recording"}
-                  onClick={startRecording}
-                  disabled={!supportsRecording || recorderState === "requestingPermission"}
-                />
-              )}
-              <div className="ugc-camera__status">
-                {permissionState === "granted" ? "Ready" : "Permission"}
               </div>
             </div>
           </div>
