@@ -1,55 +1,20 @@
-# UGC Camera Module (MVP)
+<div align="center">
+<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+</div>
 
-A lightweight, mobile-first camera module for vertical 9:16 recording in Next.js (App Router). Includes preview, optional countdown, recording, review, and callbacks for saving.
+# Run and deploy your AI Studio app
 
-## Setup
+This contains everything you need to run your app locally.
 
-```bash
-npm install
-npm run dev
-```
+View your app in AI Studio: https://ai.studio/apps/drive/1x84Ls5Zq4VKvvzNMRI-3C2fQmTdqXU3B
 
-Open `http://localhost:3000`.
+## Run Locally
 
-## Usage
+**Prerequisites:**  Node.js
 
-```tsx
-import UGCCamera from "./components/UGCCamera";
 
-<UGCCamera
-  reviewOnStop={false}
-  mirrorUserPreview={false}
-  recordWithFilters
-  onSave={(file, metadata) => {
-    console.log(file, metadata);
-  }}
-  onError={(code, message) => {
-    console.error(code, message);
-  }}
-/>
-```
-
-## Supported browsers (best effort)
-
-- iOS Safari 17+ (MediaRecorder support required)
-- Android Chrome (latest)
-- Desktop Chrome, Edge, Firefox (latest)
-
-## Known limitations / quirks
-
-- iOS Safari only recently added MediaRecorder and may still fail on some devices or OS versions.
-- Some browsers ignore `facingMode` or `aspectRatio` constraints; the UI still prefers vertical framing.
-- When `reviewOnStop` is `false`, recordings are auto-saved and the preview resets immediately.
-- When `recordWithFilters` is enabled, recording is captured from a canvas stream and includes the active filter.
-- Video dimensions are best-effort and pulled from track settings when available.
-
-## MIME type selection
-
-The component checks `MediaRecorder.isTypeSupported` and attempts candidates in order:
-
-1. `video/mp4;codecs=avc1` (preferred when supported, especially iOS)
-2. `video/webm;codecs=vp9,opus`
-3. `video/webm;codecs=vp8,opus`
-4. `video/webm`
-
-If `MediaRecorder` is missing, recording is disabled with a clear message.
+1. Install dependencies:
+   `npm install`
+2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
+3. Run the app:
+   `npm run dev`

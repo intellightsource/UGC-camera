@@ -1,0 +1,8 @@
+{
+  "name": "Flockloop",
+  "description": "A dashboard for artists and labels to manage their music promotion campaigns on Flock Loop, a marketplace that connects them with content creators for user-generated content.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ]
+}
