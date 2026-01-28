@@ -29,9 +29,6 @@ interface SubmitVideoModalProps {
 type Step = "PERMISSION" | "STUDIO" | "PREVIEW" | "SUCCESS";
 type BeautyLevel = 0 | 1 | 2; // 0=Off, 1=Natural, 2=Glamour
 
-// Global cache to prevent re-downloading/decoding the same song multiple times in one session
-const audioCache = new Map<string, AudioBuffer>();
-
 const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
   isOpen,
   onClose,
@@ -49,8 +46,14 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
   // Device Detection
   const [isMobile, setIsMobile] = useState(false);
 
-  // Audio Buffer State
-  const audioBufferRef = useRef<AudioBuffer | null>(null);
+  // Audio Element State (streaming, lossless)
+  const audioElementRef = useRef<HTMLAudioElement | null>(null);
+  const audioElementSourceRef = useRef<MediaElementAudioSourceNode | null>(
+    null,
+  );
+  const audioObjectUrlRef = useRef<string | null>(null);
+  const audioSrcRef = useRef<string | null>(null);
+  const audioFallbackAttemptedRef = useRef(false);
   const [isAudioLoaded, setIsAudioLoaded] = useState(false);
   const [loadingProgress, setLoadingProgress] = useState(0);
   const [audioError, setAudioError] = useState<string | null>(null);
@@ -74,7 +77,7 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
 
   // Audio Monitoring State
   const [isPlayingMusic, setIsPlayingMusic] = useState(false);
-  const previewSourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const previewIntervalRef = useRef<number | null>(null);
 
   // Permission & Error State
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -98,7 +101,7 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
 
   // Audio Mixing Refs
   const audioContextRef = useRef<AudioContext | null>(null);
-  const backingTrackSourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const recordingMixRef = useRef<GainNode | null>(null);
 
   // Editor State
   const [stickerText, setStickerText] = useState("");
@@ -226,24 +229,118 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
     };
   }, [isOpen]);
 
-  // Handle Audio Fetch and Decode with Progress & Caching
-  const loadAudio = useCallback(async () => {
-    if (!isOpen || !audioUrl) {
-      setIsAudioLoaded(false);
-      return;
-    }
+  useEffect(() => {
+    const audio = new Audio();
+    audio.preload = "auto";
+    audio.crossOrigin = "anonymous";
+    audioElementRef.current = audio;
 
-    let initialUrl = audioUrl;
-    // Handle fallback: if audioUrl passed is a File object (IndexedDB quirk)
-    if ((audioUrl as any) instanceof Blob) {
-      initialUrl = URL.createObjectURL(audioUrl as any);
-    }
+    const updateProgress = () => {
+      if (!audio.duration || !Number.isFinite(audio.duration)) return;
+      if (audio.buffered.length > 0) {
+        const end = audio.buffered.end(audio.buffered.length - 1);
+        setLoadingProgress(
+          Math.min(99, Math.round((end / audio.duration) * 100)),
+        );
+      }
+    };
 
-    // 1. Check Cache First
-    if (audioCache.has(initialUrl)) {
-      audioBufferRef.current = audioCache.get(initialUrl)!;
+    const handleCanPlay = () => {
       setIsAudioLoaded(true);
       setLoadingProgress(100);
+    };
+
+    const tryFetchWithProxies = async (url: string) => {
+      const tryFetch = async (fetchUrl: string) => {
+        const res = await fetch(fetchUrl);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res;
+      };
+
+      try {
+        return await tryFetch(url);
+      } catch (directErr) {
+        if (
+          url.startsWith("http") &&
+          !url.includes("localhost") &&
+          !url.includes("127.0.0.1")
+        ) {
+          try {
+            const proxyUrl = `https://corsproxy.io/?${encodeURIComponent(url)}`;
+            return await tryFetch(proxyUrl);
+          } catch (proxyErr) {
+            const backupProxy = `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`;
+            return await tryFetch(backupProxy);
+          }
+        }
+        throw directErr;
+      }
+    };
+
+    const attemptFallback = async () => {
+      if (audioFallbackAttemptedRef.current) return;
+      const src = audioSrcRef.current;
+      if (!src || !src.startsWith("http")) return;
+      audioFallbackAttemptedRef.current = true;
+      try {
+        const response = await tryFetchWithProxies(src);
+        const blob = await response.blob();
+        if (audioObjectUrlRef.current) {
+          URL.revokeObjectURL(audioObjectUrlRef.current);
+        }
+        const blobUrl = URL.createObjectURL(blob);
+        audioObjectUrlRef.current = blobUrl;
+        audio.src = blobUrl;
+        audio.load();
+        return;
+      } catch (e) {
+        console.warn("Audio fallback load failed", e);
+        setAudioError(
+          "Unable to load audio track. Recording will continue without music.",
+        );
+        setShowAudioToast(true);
+        setTimeout(() => setShowAudioToast(false), 4000);
+      }
+    };
+
+    const handleError = () => {
+      setIsAudioLoaded(false);
+      if (!audioFallbackAttemptedRef.current) {
+        void attemptFallback();
+        return;
+      }
+      setAudioError(
+        "Unable to load audio track. Recording will continue without music.",
+      );
+      setShowAudioToast(true);
+      setTimeout(() => setShowAudioToast(false), 4000);
+    };
+
+    audio.addEventListener("progress", updateProgress);
+    audio.addEventListener("loadedmetadata", updateProgress);
+    audio.addEventListener("canplay", handleCanPlay);
+    audio.addEventListener("error", handleError);
+
+    return () => {
+      audio.pause();
+      audio.removeEventListener("progress", updateProgress);
+      audio.removeEventListener("loadedmetadata", updateProgress);
+      audio.removeEventListener("canplay", handleCanPlay);
+      audio.removeEventListener("error", handleError);
+      if (audioObjectUrlRef.current) {
+        URL.revokeObjectURL(audioObjectUrlRef.current);
+        audioObjectUrlRef.current = null;
+      }
+      audio.src = "";
+    };
+  }, []);
+
+  const loadAudio = useCallback(() => {
+    const audio = audioElementRef.current;
+    if (!audio) return;
+    if (!isOpen || !audioUrl) {
+      setIsAudioLoaded(false);
+      setLoadingProgress(0);
       return;
     }
 
@@ -252,114 +349,22 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
     setAudioError(null);
     setShowAudioToast(false);
 
-    // Helper to fetch with simple promise wrapper
-    const tryFetch = async (url: string) => {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res;
-    };
-
-    try {
-      let response: Response | undefined;
-
-      // Retry Strategy: Direct -> Proxy 1 -> Proxy 2
-      try {
-        response = await tryFetch(initialUrl);
-      } catch (directErr) {
-        console.warn("Direct fetch failed, trying proxy...", directErr);
-
-        // Only try proxies for remote http/s URLs
-        if (
-          initialUrl.startsWith("http") &&
-          !initialUrl.includes("localhost") &&
-          !initialUrl.includes("127.0.0.1")
-        ) {
-          try {
-            const proxyUrl = `https://corsproxy.io/?${encodeURIComponent(initialUrl)}`;
-            response = await tryFetch(proxyUrl);
-          } catch (proxyErr) {
-            console.warn("Primary proxy failed, trying backup...", proxyErr);
-            try {
-              const backupProxy = `https://api.allorigins.win/raw?url=${encodeURIComponent(initialUrl)}`;
-              response = await tryFetch(backupProxy);
-            } catch (backupErr) {
-              console.error("All fetch attempts failed");
-              throw directErr; // Throw original error if all fail
-            }
-          }
-        } else {
-          throw directErr;
-        }
+    let initialUrl = audioUrl;
+    if ((audioUrl as any) instanceof Blob) {
+      if (audioObjectUrlRef.current) {
+        URL.revokeObjectURL(audioObjectUrlRef.current);
       }
-
-      if (!response) throw new Error("No response received");
-
-      const reader = response.body?.getReader();
-      const contentLengthHeader = response.headers.get("Content-Length");
-      const contentLength = contentLengthHeader ? +contentLengthHeader : 0;
-
-      let receivedLength = 0;
-      const chunks: Uint8Array[] = [];
-
-      if (reader) {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-
-          if (value) {
-            chunks.push(value);
-            receivedLength += value.length;
-            if (contentLength > 0) {
-              setLoadingProgress(
-                Math.min(
-                  99,
-                  Math.round((receivedLength / contentLength) * 100),
-                ),
-              );
-            } else {
-              // Estimate progress for streams (approx 5MB song)
-              const estimatedSize = 5 * 1024 * 1024;
-              setLoadingProgress((prev) =>
-                Math.min(
-                  95,
-                  Math.round((receivedLength / estimatedSize) * 100),
-                ),
-              );
-            }
-          }
-        }
-      }
-
-      const chunksAll = new Uint8Array(receivedLength);
-      let position = 0;
-      for (let chunk of chunks) {
-        chunksAll.set(chunk, position);
-        position += chunk.length;
-      }
-
-      setLoadingProgress(100);
-
-      // Decode
-      const AudioContextClass =
-        window.AudioContext || (window as any).webkitAudioContext;
-      const tempCtx = new AudioContextClass();
-      const decodedBuffer = await tempCtx.decodeAudioData(chunksAll.buffer);
-
-      // Cache and Set
-      audioCache.set(initialUrl, decodedBuffer);
-      audioBufferRef.current = decodedBuffer;
-      setIsAudioLoaded(true);
-
-      tempCtx.close().catch(() => {});
-    } catch (err: any) {
-      console.error("Audio Load Error:", err);
-      setAudioError(
-        "Unable to load audio track. Recording will continue without music.",
-      );
-      setShowAudioToast(true);
-      // Auto-hide toast
-      setTimeout(() => setShowAudioToast(false), 4000);
+      initialUrl = URL.createObjectURL(audioUrl as any);
+      audioObjectUrlRef.current = initialUrl;
+    } else if (audioObjectUrlRef.current) {
+      URL.revokeObjectURL(audioObjectUrlRef.current);
+      audioObjectUrlRef.current = null;
     }
+
+    audioFallbackAttemptedRef.current = false;
+    audioSrcRef.current = initialUrl;
+    audio.src = initialUrl;
+    audio.load();
   }, [isOpen, audioUrl]);
 
   useEffect(() => {
@@ -395,8 +400,9 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
 
   // --- AUDIO MONITORING LOGIC ---
   const playMusic = () => {
-    if (!audioBufferRef.current) return;
-    if (previewSourceRef.current) return; // Already playing
+    const audio = audioElementRef.current;
+    if (!audio || !isAudioLoaded) return;
+    if (isPlayingMusic) return;
 
     const AudioContextClass =
       window.AudioContext || (window as any).webkitAudioContext;
@@ -409,31 +415,52 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
     const ctx = audioContextRef.current;
     if (ctx.state === "suspended") ctx.resume();
 
-    const source = ctx.createBufferSource();
-    source.buffer = audioBufferRef.current;
-    source.loop = true;
-
-    const start = snippetStart || 0;
-    const end = snippetEnd || audioBufferRef.current.duration;
-
-    if (end > start) {
-      source.loopStart = start;
-      source.loopEnd = end;
+    if (
+      !audioElementSourceRef.current ||
+      audioElementSourceRef.current.context !== ctx
+    ) {
+      audioElementSourceRef.current = ctx.createMediaElementSource(audio);
     }
 
-    source.connect(ctx.destination);
-    source.start(0, start);
+    try {
+      audioElementSourceRef.current.disconnect();
+    } catch (e) {}
+    audioElementSourceRef.current.connect(ctx.destination);
+    if (recordingMixRef.current) {
+      audioElementSourceRef.current.connect(recordingMixRef.current);
+    }
 
-    previewSourceRef.current = source;
-    setIsPlayingMusic(true);
+    const start = snippetStart || 0;
+    const end = snippetEnd || audio.duration || start;
+    audio.loop = false;
+    audio.currentTime = start;
+
+    if (previewIntervalRef.current) {
+      clearInterval(previewIntervalRef.current);
+    }
+    if (end > start) {
+      previewIntervalRef.current = window.setInterval(() => {
+        if (audio.currentTime >= end) {
+          audio.currentTime = start;
+        }
+      }, 100);
+    }
+
+    audio
+      .play()
+      .then(() => setIsPlayingMusic(true))
+      .catch(() => setIsPlayingMusic(false));
   };
 
   const stopMusic = () => {
-    if (previewSourceRef.current) {
-      try {
-        previewSourceRef.current.stop();
-      } catch (e) {}
-      previewSourceRef.current = null;
+    if (previewIntervalRef.current) {
+      clearInterval(previewIntervalRef.current);
+      previewIntervalRef.current = null;
+    }
+    const audio = audioElementRef.current;
+    if (audio) {
+      audio.pause();
+      audio.currentTime = snippetStart || 0;
     }
     setIsPlayingMusic(false);
   };
@@ -538,16 +565,18 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
       videoRef.current.srcObject = null;
     }
 
-    // Close Audio Context
+    // Pause Audio Context
     if (audioContextRef.current) {
-      if (backingTrackSourceRef.current) {
-        try {
-          backingTrackSourceRef.current.stop();
-        } catch (e) {}
-        backingTrackSourceRef.current = null;
+      const audio = audioElementRef.current;
+      if (audio) {
+        audio.pause();
       }
-      audioContextRef.current.close().catch((e) => console.warn(e));
-      audioContextRef.current = null;
+      if (audioElementSourceRef.current) {
+        try {
+          audioElementSourceRef.current.disconnect();
+        } catch (e) {}
+      }
+      audioContextRef.current.suspend().catch((e) => console.warn(e));
     }
   };
 
@@ -628,20 +657,23 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
     // 2. Create Mixer (Master Recording Bus)
     const recordingMix = audioCtx.createGain();
     recordingMix.connect(destinationStream);
+    recordingMixRef.current = recordingMix;
 
     // 3. Setup Music (Channel 1)
-    if (audioBufferRef.current) {
+    const audio = audioElementRef.current;
+    if (audio && isAudioLoaded) {
       try {
-        const musicSource = audioCtx.createBufferSource();
-        musicSource.buffer = audioBufferRef.current;
-
-        // Route to Recording
-        musicSource.connect(recordingMix);
-
-        // Route to Speakers (Monitoring)
-        musicSource.connect(speakers);
-
-        backingTrackSourceRef.current = musicSource;
+        if (
+          !audioElementSourceRef.current ||
+          audioElementSourceRef.current.context !== audioCtx
+        ) {
+          audioElementSourceRef.current = audioCtx.createMediaElementSource(audio);
+        }
+        try {
+          audioElementSourceRef.current.disconnect();
+        } catch (e) {}
+        audioElementSourceRef.current.connect(recordingMix);
+        audioElementSourceRef.current.connect(speakers);
       } catch (e) {
         console.warn("Audio mixing setup failed", e);
       }
@@ -717,14 +749,14 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
       setRecordingTime(0);
 
       // Start Music (Synced)
-      if (backingTrackSourceRef.current && audioBufferRef.current) {
-        const duration = snippetEnd - snippetStart;
-        backingTrackSourceRef.current.start(
-          audioCtx.currentTime,
-          snippetStart,
-          duration > 0 ? duration : undefined,
-        );
-        setIsPlayingMusic(true);
+      const audio = audioElementRef.current;
+      if (audio && isAudioLoaded) {
+        audio.loop = false;
+        audio.currentTime = snippetStart || 0;
+        audio
+          .play()
+          .then(() => setIsPlayingMusic(true))
+          .catch(() => setIsPlayingMusic(false));
       }
 
       timerIntervalRef.current = window.setInterval(() => {
@@ -756,9 +788,13 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
       isRecordingRef.current = false;
 
       // Stop the backing track
-      if (backingTrackSourceRef.current) {
+      const audio = audioElementRef.current;
+      if (audio) {
+        audio.pause();
+      }
+      if (audioElementSourceRef.current) {
         try {
-          backingTrackSourceRef.current.stop();
+          audioElementSourceRef.current.disconnect();
         } catch (e) {}
       }
       setIsPlayingMusic(false);
@@ -767,6 +803,7 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
         clearInterval(timerIntervalRef.current);
         timerIntervalRef.current = null;
       }
+      recordingMixRef.current = null;
     }
   };
 

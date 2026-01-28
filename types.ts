@@ -31,6 +31,7 @@ export interface Campaign {
   genre?: string[]; // Added for Creator View
   vibe?: string[]; // Added for Creator View
   audioUrl?: string; // For player and campaign preview
+  audioPreviewUrl?: string; // Smaller lossless snippet for creator recording
   snippetStart?: number; // Saved snippet start time
   snippetEnd?: number; // Saved snippet end time
   spotifyUrl?: string; // Optional external link

@@ -85,10 +85,14 @@ export const api = {
             const campaigns = await getAllCampaignsFromDB();
             // Convert stored File/Blob objects to Blob URLs for the UI
             return campaigns.map(c => {
-                 if (c.audioUrl && (c.audioUrl as any) instanceof Blob) {
-                     return { ...c, audioUrl: URL.createObjectURL(c.audioUrl as any) };
+                 const updated = { ...c };
+                 if (updated.audioUrl && (updated.audioUrl as any) instanceof Blob) {
+                     updated.audioUrl = URL.createObjectURL(updated.audioUrl as any);
                  }
-                 return c;
+                 if (updated.audioPreviewUrl && (updated.audioPreviewUrl as any) instanceof Blob) {
+                     updated.audioPreviewUrl = URL.createObjectURL(updated.audioPreviewUrl as any);
+                 }
+                 return updated;
             });
         },
         create: async (campaign: Campaign): Promise<Campaign> => {
@@ -96,18 +100,26 @@ export const api = {
             await saveCampaignToDB(newCampaign);
             
             // Return a version usable by UI immediately (converting File to Blob URL)
-            if (newCampaign.audioUrl && (newCampaign.audioUrl as any) instanceof Blob) {
-                 return { ...newCampaign, audioUrl: URL.createObjectURL(newCampaign.audioUrl as any) };
+            const updated = { ...newCampaign };
+            if (updated.audioUrl && (updated.audioUrl as any) instanceof Blob) {
+                 updated.audioUrl = URL.createObjectURL(updated.audioUrl as any);
             }
-            return newCampaign;
+            if (updated.audioPreviewUrl && (updated.audioPreviewUrl as any) instanceof Blob) {
+                 updated.audioPreviewUrl = URL.createObjectURL(updated.audioPreviewUrl as any);
+            }
+            return updated;
         },
         update: async (campaign: Campaign): Promise<Campaign> => {
             await saveCampaignToDB(campaign);
             // Return usable URL version if needed, though usually update doesn't immediately reflect in same-view list without refetch in some patterns
-            if (campaign.audioUrl && (campaign.audioUrl as any) instanceof Blob) {
-                 return { ...campaign, audioUrl: URL.createObjectURL(campaign.audioUrl as any) };
+            const updated = { ...campaign };
+            if (updated.audioUrl && (updated.audioUrl as any) instanceof Blob) {
+                 updated.audioUrl = URL.createObjectURL(updated.audioUrl as any);
             }
-            return campaign;
+            if (updated.audioPreviewUrl && (updated.audioPreviewUrl as any) instanceof Blob) {
+                 updated.audioPreviewUrl = URL.createObjectURL(updated.audioPreviewUrl as any);
+            }
+            return updated;
         },
         delete: async (id: string): Promise<void> => {
             await deleteCampaignFromDB(id);

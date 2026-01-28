@@ -214,15 +214,17 @@ export const firebaseApi = {
         },
 
         create: async (campaign: any): Promise<Campaign> => {
-            const [artworkUrl, audioUrl] = await Promise.all([
+            const [artworkUrl, audioUrl, audioPreviewUrl] = await Promise.all([
                 uploadFile(`campaigns/${campaign.id}/artwork`, campaign.artworkUrl),
-                campaign.audioUrl ? uploadFile(`campaigns/${campaign.id}/audio`, campaign.audioUrl) : Promise.resolve(campaign.audioUrl)
+                campaign.audioUrl ? uploadFile(`campaigns/${campaign.id}/audio`, campaign.audioUrl) : Promise.resolve(campaign.audioUrl),
+                campaign.audioPreviewUrl ? uploadFile(`campaigns/${campaign.id}/audio-preview`, campaign.audioPreviewUrl) : Promise.resolve(campaign.audioPreviewUrl)
             ]);
 
             const newCampaign = { 
                 ...campaign, 
                 artworkUrl, 
                 audioUrl, 
+                audioPreviewUrl,
                 createdAt: new Date().toISOString() 
             };
             await setDoc(doc(db, 'campaigns', campaign.id), newCampaign);

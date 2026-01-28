@@ -305,7 +305,7 @@ const CreatorDashboard: React.FC<CreatorDashboardProps> = ({ user, onLogout }) =
             }}
             onSubmit={handleSubmitVerification}
             campaignTitle={activeCampaign.title}
-            audioUrl={activeCampaign.audioUrl}
+            audioUrl={activeCampaign.audioPreviewUrl || activeCampaign.audioUrl}
             snippetStart={activeCampaign.snippetStart}
             snippetEnd={activeCampaign.snippetEnd}
         />
