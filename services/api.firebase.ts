@@ -214,17 +214,17 @@ export const firebaseApi = {
         },
 
         create: async (campaign: any): Promise<Campaign> => {
-            const [artworkUrl, audioUrl, audioPreviewUrl] = await Promise.all([
+            const [artworkUrl, audioUrl, snippetAudioUrl] = await Promise.all([
                 uploadFile(`campaigns/${campaign.id}/artwork`, campaign.artworkUrl),
                 campaign.audioUrl ? uploadFile(`campaigns/${campaign.id}/audio`, campaign.audioUrl) : Promise.resolve(campaign.audioUrl),
-                campaign.audioPreviewUrl ? uploadFile(`campaigns/${campaign.id}/audio-preview`, campaign.audioPreviewUrl) : Promise.resolve(campaign.audioPreviewUrl)
+                campaign.snippetAudioUrl ? uploadFile(`campaigns/${campaign.id}/snippet`, campaign.snippetAudioUrl) : Promise.resolve(campaign.snippetAudioUrl)
             ]);
 
             const newCampaign = { 
                 ...campaign, 
                 artworkUrl, 
                 audioUrl, 
-                audioPreviewUrl,
+                snippetAudioUrl,
                 createdAt: new Date().toISOString() 
             };
             await setDoc(doc(db, 'campaigns', campaign.id), newCampaign);
@@ -232,8 +232,20 @@ export const firebaseApi = {
         },
 
         update: async (campaign: Campaign): Promise<Campaign> => {
-            await setDoc(doc(db, 'campaigns', campaign.id), campaign);
-            return campaign;
+            const [artworkUrl, audioUrl, snippetAudioUrl] = await Promise.all([
+                uploadFile(`campaigns/${campaign.id}/artwork`, campaign.artworkUrl),
+                campaign.audioUrl ? uploadFile(`campaigns/${campaign.id}/audio`, campaign.audioUrl as any) : Promise.resolve(campaign.audioUrl),
+                campaign.snippetAudioUrl ? uploadFile(`campaigns/${campaign.id}/snippet`, campaign.snippetAudioUrl as any) : Promise.resolve(campaign.snippetAudioUrl)
+            ]);
+
+            const updatedCampaign = { 
+                ...campaign, 
+                artworkUrl, 
+                audioUrl, 
+                snippetAudioUrl 
+            };
+            await setDoc(doc(db, 'campaigns', campaign.id), updatedCampaign);
+            return updatedCampaign;
         },
 
         delete: async (id: string): Promise<void> => {
