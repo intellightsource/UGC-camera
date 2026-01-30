@@ -71,142 +71,12 @@ const parseTime = (timeStr: string) => {
     return isNaN(val) ? 0 : val;
 };
 
-const floatTo16BitPCM = (input: Float32Array) => {
-    const output = new Int16Array(input.length);
-    for (let i = 0; i < input.length; i++) {
-        const s = Math.max(-1, Math.min(1, input[i]));
-        output[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
-    }
-    return output;
-};
-
-const encodeWav = (audioBuffer: AudioBuffer) => {
-    const numChannels = audioBuffer.numberOfChannels;
-    const sampleRate = audioBuffer.sampleRate;
-    const samples = audioBuffer.length;
-    const bytesPerSample = 2;
-    const blockAlign = numChannels * bytesPerSample;
-    const byteRate = sampleRate * blockAlign;
-    const dataSize = samples * blockAlign;
-    const buffer = new ArrayBuffer(44 + dataSize);
-    const view = new DataView(buffer);
-
-    const writeString = (offset: number, str: string) => {
-        for (let i = 0; i < str.length; i++) {
-            view.setUint8(offset + i, str.charCodeAt(i));
-        }
-    };
-
-    writeString(0, 'RIFF');
-    view.setUint32(4, 36 + dataSize, true);
-    writeString(8, 'WAVE');
-    writeString(12, 'fmt ');
-    view.setUint32(16, 16, true); // PCM chunk size
-    view.setUint16(20, 1, true); // PCM format
-    view.setUint16(22, numChannels, true);
-    view.setUint32(24, sampleRate, true);
-    view.setUint32(28, byteRate, true);
-    view.setUint16(32, blockAlign, true);
-    view.setUint16(34, bytesPerSample * 8, true);
-    writeString(36, 'data');
-    view.setUint32(40, dataSize, true);
-
-    const channelData: Int16Array[] = [];
-    for (let ch = 0; ch < numChannels; ch++) {
-        channelData.push(floatTo16BitPCM(audioBuffer.getChannelData(ch)));
-    }
-
-    let offset = 44;
-    for (let i = 0; i < samples; i++) {
-        for (let ch = 0; ch < numChannels; ch++) {
-            view.setInt16(offset, channelData[ch][i], true);
-            offset += bytesPerSample;
-        }
-    }
-
-    return new Blob([view], { type: 'audio/wav' });
-};
-
-const encodeMp3 = (audioBuffer: AudioBuffer) => {
-    if (!window.lamejs) return null;
-    const numChannels = Math.min(2, audioBuffer.numberOfChannels);
-    const sampleRate = audioBuffer.sampleRate;
-    const mp3encoder = new window.lamejs.Mp3Encoder(numChannels, sampleRate, 96);
-    const sampleBlockSize = 1152;
-    const mp3Parts: BlobPart[] = [];
-
-    const left = floatTo16BitPCM(audioBuffer.getChannelData(0));
-    const right = numChannels > 1 ? floatTo16BitPCM(audioBuffer.getChannelData(1)) : null;
-
-    for (let i = 0; i < left.length; i += sampleBlockSize) {
-        const leftChunk = left.subarray(i, i + sampleBlockSize);
-        let mp3buf: Int8Array;
-        if (right) {
-            const rightChunk = right.subarray(i, i + sampleBlockSize);
-            mp3buf = mp3encoder.encodeBuffer(leftChunk, rightChunk);
-        } else {
-            mp3buf = mp3encoder.encodeBuffer(leftChunk);
-        }
-        if (mp3buf.length > 0) {
-            const copy = new Uint8Array(mp3buf.length);
-            copy.set(mp3buf);
-            mp3Parts.push(copy.buffer);
-        }
-    }
-
-    const endBuf = mp3encoder.flush();
-    if (endBuf.length > 0) {
-        const copy = new Uint8Array(endBuf.length);
-        copy.set(endBuf);
-        mp3Parts.push(copy.buffer);
-    }
-
-    return new Blob(mp3Parts, { type: 'audio/mpeg' });
-};
-
-const createSnippetFile = async (
-    file: File,
-    startSeconds: number,
-    endSeconds: number,
-): Promise<File> => {
-    const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
-    const arrayBuffer = await file.arrayBuffer();
-    const audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
-
-    const maxSnippetSeconds = 60;
-    const safeStart = Math.max(0, startSeconds);
-    const desiredEnd = Math.min(endSeconds, safeStart + maxSnippetSeconds);
-    const safeEnd = Math.max(safeStart, Math.min(desiredEnd, audioBuffer.duration));
-    const sampleRate = audioBuffer.sampleRate;
-    const startSample = Math.floor(safeStart * sampleRate);
-    const endSample = Math.max(startSample + 1, Math.floor(safeEnd * sampleRate));
-    const frameCount = Math.min(audioBuffer.length, endSample) - startSample;
-    const channels = Math.min(2, audioBuffer.numberOfChannels);
-
-    const snippetBuffer = audioContext.createBuffer(channels, frameCount, sampleRate);
-    for (let ch = 0; ch < channels; ch++) {
-        const channelData = audioBuffer.getChannelData(ch).subarray(startSample, startSample + frameCount);
-        if (snippetBuffer.copyToChannel) {
-            snippetBuffer.copyToChannel(channelData, ch);
-        } else {
-            snippetBuffer.getChannelData(ch).set(channelData);
-        }
-    }
-
-    const mp3Blob = encodeMp3(snippetBuffer);
-    const blob = mp3Blob || encodeWav(snippetBuffer);
-    const extension = mp3Blob ? 'mp3' : 'wav';
-    const mimeType = mp3Blob ? 'audio/mpeg' : 'audio/wav';
-    const baseName = file.name.replace(/\\.[^/.]+$/, '');
-
-    audioContext.close().catch(() => {});
-    return new File([blob], `${baseName}-snippet.${extension}`, { type: mimeType });
-};
-
 const CreateCampaignModal: React.FC<CreateCampaignModalProps> = ({ isOpen, onClose, onAddCampaign, userCredits, initialData, isReadOnly = false }) => {
   const [step, setStep] = useState(1);
   const [songFile, setSongFile] = useState<File | null>(null);
   const [audioUrl, setAudioUrl] = useState('');
+  const [snippetUrl, setSnippetUrl] = useState('');
+  const [songDuration, setSongDuration] = useState(MOCK_SONG_DURATION);
   const [snippet, setSnippet] = useState({ start: 30, end: 60 });
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackProgress, setPlaybackProgress] = useState(0); 
@@ -230,7 +100,6 @@ const CreateCampaignModal: React.FC<CreateCampaignModalProps> = ({ isOpen, onClo
   const [contentType, setContentType] = useState<ContentType>(ContentType.Dance);
   const [artworkFile, setArtworkFile] = useState<File | null>(null);
   const [artworkUrl, setArtworkUrl] = useState('');
-  const [snippetAudioUrl, setSnippetAudioUrl] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const artworkInputRef = useRef<HTMLInputElement>(null);
@@ -265,12 +134,12 @@ const CreateCampaignModal: React.FC<CreateCampaignModalProps> = ({ isOpen, onClo
         setSnippetError(`Snippet duration cannot exceed ${MAX_SNIPPET_DURATION} seconds.`);
     } else if (duration < MIN_SNIPPET_DURATION - 0.1) {
         setSnippetError(`Snippet duration must be at least ${MIN_SNIPPET_DURATION} seconds.`);
-    } else if (snippet.start < 0 || snippet.end > MOCK_SONG_DURATION) {
+    } else if (snippet.start < 0 || snippet.end > songDuration) {
         setSnippetError("Snippet must be within the song duration.");
     } else {
         setSnippetError(null);
     }
-  }, [snippet, activeInput]);
+  }, [snippet, activeInput, songDuration]);
 
   const waveformData = useMemo(() => Array.from({ length: 100 }, () => Math.random() * 0.8 + 0.2), []);
   
@@ -290,7 +159,7 @@ const CreateCampaignModal: React.FC<CreateCampaignModalProps> = ({ isOpen, onClo
       progressIntervalRef.current = null;
     }
     setIsPlaying(false);
-  }, []);
+  }, [songDuration]);
 
   const handlePlayPause = useCallback(() => {
     const audio = audioRef.current;
@@ -341,7 +210,7 @@ const CreateCampaignModal: React.FC<CreateCampaignModalProps> = ({ isOpen, onClo
     if (handle === 'start' || handle === 'end') {
         const x = e.clientX - rect.left;
         const percentage = Math.max(0, Math.min(1, x / rect.width));
-        const time = percentage * MOCK_SONG_DURATION;
+        const time = percentage * songDuration;
 
         setSnippet(prev => {
             let { start, end } = prev;
@@ -356,16 +225,16 @@ const CreateCampaignModal: React.FC<CreateCampaignModalProps> = ({ isOpen, onClo
                     start = end - MAX_SNIPPET_DURATION;
                 }
             }
-            return { start: Math.max(0, start), end: Math.min(MOCK_SONG_DURATION, end) };
+            return { start: Math.max(0, start), end: Math.min(songDuration, end) };
         });
     } else if (handle === 'bar') {
         const deltaX = e.clientX - mouseX;
-        const deltaTime = (deltaX / rect.width) * MOCK_SONG_DURATION;
+        const deltaTime = (deltaX / rect.width) * songDuration;
         let newStart = snippetStart + deltaTime;
         
         if (newStart < 0) newStart = 0;
-        if (newStart + snippetDuration > MOCK_SONG_DURATION) {
-            newStart = MOCK_SONG_DURATION - snippetDuration;
+        if (newStart + snippetDuration > songDuration) {
+            newStart = songDuration - snippetDuration;
         }
 
         setSnippet({ start: newStart, end: newStart + snippetDuration });
@@ -421,7 +290,7 @@ const CreateCampaignModal: React.FC<CreateCampaignModalProps> = ({ isOpen, onClo
       // The validation useEffect will trigger the error message
       setSnippet(prev => {
           const newState = { ...prev };
-          newState[type] = Math.max(0, Math.min(MOCK_SONG_DURATION, seconds));
+          newState[type] = Math.max(0, Math.min(songDuration, seconds));
           return newState;
       });
   };
@@ -447,10 +316,10 @@ const CreateCampaignModal: React.FC<CreateCampaignModalProps> = ({ isOpen, onClo
         setPlatforms(initialData.platforms);
         setContentType(initialData.contentType);
         setArtworkUrl(initialData.artworkUrl);
-        setSnippetAudioUrl(initialData.snippetAudioUrl || '');
         setSongFile(null);
         
         if (initialData.audioUrl) setAudioUrl(initialData.audioUrl);
+        if (initialData.snippetUrl) setSnippetUrl(initialData.snippetUrl);
         if (initialData.snippetStart !== undefined && initialData.snippetEnd !== undefined) {
              setSnippet({ start: initialData.snippetStart, end: initialData.snippetEnd });
         } else {
@@ -460,6 +329,7 @@ const CreateCampaignModal: React.FC<CreateCampaignModalProps> = ({ isOpen, onClo
         setStep(1);
         setSongFile(null);
         setAudioUrl('');
+        setSnippetUrl('');
         setTitle('');
         setArtist('');
         setSpotifyUrl('');
@@ -469,7 +339,6 @@ const CreateCampaignModal: React.FC<CreateCampaignModalProps> = ({ isOpen, onClo
         setContentType(ContentType.Dance);
         setArtworkFile(null);
         setArtworkUrl('');
-        setSnippetAudioUrl('');
         setSnippet({ start: 30, end: 60 });
       }
     }
@@ -480,6 +349,30 @@ const CreateCampaignModal: React.FC<CreateCampaignModalProps> = ({ isOpen, onClo
       if (songFile && audioSrc) URL.revokeObjectURL(audioSrc);
     }
   }, [audioSrc, songFile]);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const handleLoaded = () => {
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        setSongDuration(audio.duration);
+      }
+    };
+    audio.addEventListener('loadedmetadata', handleLoaded);
+    return () => audio.removeEventListener('loadedmetadata', handleLoaded);
+  }, [audioSrc]);
+
+  useEffect(() => {
+    if (!songDuration || !Number.isFinite(songDuration)) return;
+    setSnippet(prev => {
+      let start = Math.min(prev.start, songDuration);
+      let end = Math.min(prev.end, songDuration);
+      if (end - start < MIN_SNIPPET_DURATION) {
+        end = Math.min(songDuration, start + MIN_SNIPPET_DURATION);
+      }
+      return { start, end };
+    });
+  }, [songDuration]);
 
   // Client-side WAV to MP3 Conversion
   const convertWavToMp3 = async (file: File): Promise<File> => {
@@ -525,10 +418,75 @@ const CreateCampaignModal: React.FC<CreateCampaignModalProps> = ({ isOpen, onClo
       return new File([blob], newName, { type: 'audio/mpeg' });
   };
 
+  const createSnippetFile = async (file: File, startSec: number, endSec: number): Promise<File> => {
+      if (!window.lamejs) {
+          throw new Error("lamejs not loaded");
+      }
+
+      const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
+      try {
+          const arrayBuffer = await file.arrayBuffer();
+      const audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
+      const duration = audioBuffer.duration || 0;
+      if (duration <= 0) throw new Error("Invalid audio duration");
+
+      let safeStart = Math.max(0, Math.min(startSec, duration));
+      let safeEnd = Math.max(
+        safeStart,
+        Math.min(endSec, safeStart + MAX_SNIPPET_DURATION, duration),
+      );
+      if (safeEnd <= safeStart) {
+        safeStart = Math.max(0, duration - MAX_SNIPPET_DURATION);
+        safeEnd = duration;
+      }
+
+      const startSample = Math.floor(safeStart * audioBuffer.sampleRate);
+      const endSample = Math.floor(safeEnd * audioBuffer.sampleRate);
+      const length = Math.max(0, endSample - startSample);
+      if (!length) throw new Error("Invalid snippet length");
+
+          const channels = audioBuffer.numberOfChannels || 1;
+          const mono = new Float32Array(length);
+          for (let ch = 0; ch < channels; ch++) {
+              const data = audioBuffer.getChannelData(ch).subarray(startSample, endSample);
+              for (let i = 0; i < length; i++) {
+                  mono[i] += data[i] / channels;
+              }
+          }
+
+          const mp3encoder = new window.lamejs.Mp3Encoder(1, audioBuffer.sampleRate, 128);
+          const sampleBlockSize = 1152;
+          const mp3Data = [];
+          const samplesInt16 = new Int16Array(mono.length);
+          for (let i = 0; i < mono.length; i++) {
+              samplesInt16[i] = mono[i] < 0 ? mono[i] * 0x8000 : mono[i] * 0x7FFF;
+          }
+
+          let remaining = samplesInt16.length;
+          for (let i = 0; remaining >= sampleBlockSize; i += sampleBlockSize) {
+              const left = samplesInt16.subarray(i, i + sampleBlockSize);
+              const mp3buf = mp3encoder.encodeBuffer(left);
+              if (mp3buf.length > 0) {
+                  mp3Data.push(mp3buf);
+              }
+              remaining -= sampleBlockSize;
+          }
+          const mp3buf = mp3encoder.flush();
+          if (mp3buf.length > 0) {
+              mp3Data.push(mp3buf);
+          }
+
+          const blob = new Blob(mp3Data, { type: 'audio/mpeg' });
+          const newName = file.name.replace(/\.[^/.]+$/, "") + "-snippet.mp3";
+          return new File([blob], newName, { type: 'audio/mpeg' });
+      } finally {
+          audioContext.close().catch(() => {});
+      }
+  };
+
   const handleFileSelect = async (files: FileList | null) => {
     if (isReadOnly) return;
     setUploadError(null);
-    setSnippetAudioUrl('');
 
     if (files && files.length > 0) {
       const file = files[0];
@@ -615,21 +573,25 @@ const CreateCampaignModal: React.FC<CreateCampaignModalProps> = ({ isOpen, onClo
     setIsSubmitting(true);
     
     try {
-        let snippetAudioPayload: string | File | undefined = snippetAudioUrl || undefined;
-        if (songFile) {
-            setIsProcessingAudio(true);
-            try {
-                snippetAudioPayload = await createSnippetFile(songFile, snippet.start, snippet.end);
-            } catch (e) {
-                console.warn("Snippet creation failed, falling back to full audio only.", e);
-            } finally {
-                setIsProcessingAudio(false);
-            }
-        }
-
         // We pass the File object directly if available, otherwise the existing URL string
         // This allows the API service to handle large file uploads efficiently
         const audioPayload = songFile ? songFile : (audioUrl || audioSrc);
+        let snippetPayload: File | string | undefined = snippetUrl || undefined;
+
+        if (songFile) {
+          try {
+            setIsProcessingAudio(true);
+            snippetPayload = await createSnippetFile(songFile, snippet.start, snippet.end);
+          } catch (e) {
+            console.error("Snippet creation failed", e);
+            setIsSubmitting(false);
+            setIsProcessingAudio(false);
+            alert("Failed to create snippet. Please try again.");
+            return;
+          } finally {
+            setIsProcessingAudio(false);
+          }
+        }
 
         await onAddCampaign({
           title,
@@ -642,13 +604,12 @@ const CreateCampaignModal: React.FC<CreateCampaignModalProps> = ({ isOpen, onClo
           contentType,
           artworkUrl: artworkUrl || 'https://placehold.co/400x400/1e293b/ffffff?text=No+Cover',
           audioUrl: audioPayload,
-          snippetAudioUrl: snippetAudioPayload,
+          snippetUrl: snippetPayload,
           snippetStart: snippet.start,
           snippetEnd: snippet.end
         });
     } catch (error) {
         console.error("Submission failed", error);
-        setIsProcessingAudio(false);
         setIsSubmitting(false);
         alert("Failed to save campaign. Please try again.");
     }
@@ -732,8 +693,8 @@ const CreateCampaignModal: React.FC<CreateCampaignModalProps> = ({ isOpen, onClo
           </div>
         );
       case 2:
-        const startPercent = (snippet.start / MOCK_SONG_DURATION) * 100;
-        const endPercent = (snippet.end / MOCK_SONG_DURATION) * 100;
+        const startPercent = (snippet.start / songDuration) * 100;
+        const endPercent = (snippet.end / songDuration) * 100;
         const widthPercent = endPercent - startPercent;
         
         return (

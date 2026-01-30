@@ -85,14 +85,17 @@ export const api = {
             const campaigns = await getAllCampaignsFromDB();
             // Convert stored File/Blob objects to Blob URLs for the UI
             return campaigns.map(c => {
-                 const updated: Campaign = { ...c };
-                 if (updated.audioUrl && (updated.audioUrl as any) instanceof Blob) {
-                     updated.audioUrl = URL.createObjectURL(updated.audioUrl as any);
+                 if (c.audioUrl && (c.audioUrl as any) instanceof Blob) {
+                     const audioUrl = URL.createObjectURL(c.audioUrl as any);
+                     const snippetUrl = c.snippetUrl && (c.snippetUrl as any) instanceof Blob
+                        ? URL.createObjectURL(c.snippetUrl as any)
+                        : c.snippetUrl;
+                     return { ...c, audioUrl, snippetUrl };
                  }
-                 if (updated.snippetAudioUrl && (updated.snippetAudioUrl as any) instanceof Blob) {
-                     updated.snippetAudioUrl = URL.createObjectURL(updated.snippetAudioUrl as any);
+                 if (c.snippetUrl && (c.snippetUrl as any) instanceof Blob) {
+                     return { ...c, snippetUrl: URL.createObjectURL(c.snippetUrl as any) };
                  }
-                 return updated;
+                 return c;
             });
         },
         create: async (campaign: Campaign): Promise<Campaign> => {
@@ -100,26 +103,32 @@ export const api = {
             await saveCampaignToDB(newCampaign);
             
             // Return a version usable by UI immediately (converting File to Blob URL)
-            const updated: Campaign = { ...newCampaign };
-            if (updated.audioUrl && (updated.audioUrl as any) instanceof Blob) {
-                 updated.audioUrl = URL.createObjectURL(updated.audioUrl as any);
+            if (newCampaign.audioUrl && (newCampaign.audioUrl as any) instanceof Blob) {
+                 const audioUrl = URL.createObjectURL(newCampaign.audioUrl as any);
+                 const snippetUrl = newCampaign.snippetUrl && (newCampaign.snippetUrl as any) instanceof Blob
+                    ? URL.createObjectURL(newCampaign.snippetUrl as any)
+                    : newCampaign.snippetUrl;
+                 return { ...newCampaign, audioUrl, snippetUrl };
             }
-            if (updated.snippetAudioUrl && (updated.snippetAudioUrl as any) instanceof Blob) {
-                 updated.snippetAudioUrl = URL.createObjectURL(updated.snippetAudioUrl as any);
+            if (newCampaign.snippetUrl && (newCampaign.snippetUrl as any) instanceof Blob) {
+                 return { ...newCampaign, snippetUrl: URL.createObjectURL(newCampaign.snippetUrl as any) };
             }
-            return updated;
+            return newCampaign;
         },
         update: async (campaign: Campaign): Promise<Campaign> => {
             await saveCampaignToDB(campaign);
             // Return usable URL version if needed, though usually update doesn't immediately reflect in same-view list without refetch in some patterns
-            const updated: Campaign = { ...campaign };
-            if (updated.audioUrl && (updated.audioUrl as any) instanceof Blob) {
-                 updated.audioUrl = URL.createObjectURL(updated.audioUrl as any);
+            if (campaign.audioUrl && (campaign.audioUrl as any) instanceof Blob) {
+                 const audioUrl = URL.createObjectURL(campaign.audioUrl as any);
+                 const snippetUrl = campaign.snippetUrl && (campaign.snippetUrl as any) instanceof Blob
+                    ? URL.createObjectURL(campaign.snippetUrl as any)
+                    : campaign.snippetUrl;
+                 return { ...campaign, audioUrl, snippetUrl };
             }
-            if (updated.snippetAudioUrl && (updated.snippetAudioUrl as any) instanceof Blob) {
-                 updated.snippetAudioUrl = URL.createObjectURL(updated.snippetAudioUrl as any);
+            if (campaign.snippetUrl && (campaign.snippetUrl as any) instanceof Blob) {
+                 return { ...campaign, snippetUrl: URL.createObjectURL(campaign.snippetUrl as any) };
             }
-            return updated;
+            return campaign;
         },
         delete: async (id: string): Promise<void> => {
             await deleteCampaignFromDB(id);

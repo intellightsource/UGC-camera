@@ -35,7 +35,6 @@ interface StudioStepProps {
   isAudioLoaded: boolean;
   audioError: string | null;
   loadingProgress: number;
-  allowRecordWithoutMusic: boolean;
   onRetryAudio: () => void;
   showCountdownOptions: boolean;
   onToggleCountdownOptions: () => void;
@@ -75,7 +74,6 @@ const StudioStep: React.FC<StudioStepProps> = ({
   isAudioLoaded,
   audioError,
   loadingProgress,
-  allowRecordWithoutMusic,
   onRetryAudio,
   showCountdownOptions,
   onToggleCountdownOptions,
@@ -274,12 +272,7 @@ const StudioStep: React.FC<StudioStepProps> = ({
           <button
             onClick={onRecordPress}
             className="transform transition-all hover:scale-105 active:scale-95 relative"
-            disabled={
-              !isRecording &&
-              !isAudioLoaded &&
-              !audioError &&
-              !allowRecordWithoutMusic
-            }
+            disabled={!isRecording && !isAudioLoaded && !audioError}
           >
             {isRecording ? (
               <div className="relative w-20 h-20 flex items-center justify-center">
@@ -395,17 +388,9 @@ const StudioStep: React.FC<StudioStepProps> = ({
                 </button>
               </div>
             ) : (
-              <div className="flex flex-col items-center gap-2">
-                <p className="text-xs text-slate-400 font-mono">
-                  Loading Music... {loadingProgress}%
-                </p>
-                {allowRecordWithoutMusic && (
-                  <p className="text-[10px] text-slate-500">
-                    Audio is taking longer than usual. You can record without
-                    music.
-                  </p>
-                )}
-              </div>
+              <p className="text-xs text-slate-400 font-mono">
+                Loading Music... {loadingProgress}%
+              </p>
             )}
           </div>
         )}

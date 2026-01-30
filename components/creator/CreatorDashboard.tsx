@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { User, Campaign, CampaignStatus } from '../../types';
 import CreatorSidebar from './CreatorSidebar';
 import CreatorHeader from './CreatorHeader';
@@ -12,6 +12,7 @@ import SubmitVideoModal from './SubmitVideoModal';
 import { ICONS } from '../../constants';
 import { api } from '../../services/api';
 import { DateRange } from '../CalendarFilter';
+import { prefetchAudioBuffer } from '../../services/audioCache';
 
 interface CreatorDashboardProps {
     user: User;
@@ -37,8 +38,24 @@ const CreatorDashboard: React.FC<CreatorDashboardProps> = ({ user, onLogout }) =
   const [activeCampaign, setActiveCampaign] = useState<Campaign | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [showSubmitModal, setShowSubmitModal] = useState(false);
-  const prefetchAudioRef = useRef<HTMLAudioElement | null>(null);
-  const prefetchAudioUrlRef = useRef<string | null>(null);
+
+  // Preload snippet audio ASAP when a campaign becomes active
+  useEffect(() => {
+      if (!activeCampaign) return;
+      let resolvedUrl: string | null = activeCampaign.snippetUrl || activeCampaign.audioUrl || null;
+      let objectUrl: string | null = null;
+      const maybeBlob: any = resolvedUrl as any;
+      if (maybeBlob instanceof Blob) {
+          objectUrl = URL.createObjectURL(maybeBlob);
+          resolvedUrl = objectUrl;
+      }
+      if (resolvedUrl) {
+          prefetchAudioBuffer(resolvedUrl).catch(() => {});
+      }
+      return () => {
+          if (objectUrl) URL.revokeObjectURL(objectUrl);
+      };
+  }, [activeCampaign]);
 
   // Load campaigns
   useEffect(() => {
@@ -55,44 +72,6 @@ const CreatorDashboard: React.FC<CreatorDashboardProps> = ({ user, onLogout }) =
     };
     loadData();
   }, []);
-
-  useEffect(() => {
-    const audioUrl = activeCampaign?.snippetAudioUrl || activeCampaign?.audioUrl;
-    if (!audioUrl) return;
-    if (prefetchAudioUrlRef.current === audioUrl) return;
-
-    if (prefetchAudioRef.current) {
-      prefetchAudioRef.current.src = '';
-      prefetchAudioRef.current.load();
-      prefetchAudioRef.current = null;
-    }
-
-    const audio = new Audio();
-    audio.preload = 'auto';
-    audio.crossOrigin = 'anonymous';
-    audio.muted = true;
-    audio.src = audioUrl;
-    audio.load();
-
-    prefetchAudioRef.current = audio;
-    prefetchAudioUrlRef.current = audioUrl;
-
-    return () => {
-      if (prefetchAudioRef.current) {
-        prefetchAudioRef.current.src = '';
-        prefetchAudioRef.current.load();
-        prefetchAudioRef.current = null;
-      }
-      prefetchAudioUrlRef.current = null;
-    };
-  }, [activeCampaign?.audioUrl, activeCampaign?.snippetAudioUrl]);
-
-  const getSnippetDuration = (campaign: Campaign | null) => {
-      if (!campaign) return 30;
-      const start = campaign.snippetStart ?? 0;
-      const end = campaign.snippetEnd ?? 30;
-      return Math.max(1, end - start);
-  };
 
   // Compute Filtered Playlist
   const playlist = useMemo(() => {
@@ -345,9 +324,10 @@ const CreatorDashboard: React.FC<CreatorDashboardProps> = ({ user, onLogout }) =
             }}
             onSubmit={handleSubmitVerification}
             campaignTitle={activeCampaign.title}
-            audioUrl={activeCampaign.snippetAudioUrl || activeCampaign.audioUrl}
-            snippetStart={activeCampaign.snippetAudioUrl ? 0 : activeCampaign.snippetStart}
-            snippetEnd={activeCampaign.snippetAudioUrl ? getSnippetDuration(activeCampaign) : activeCampaign.snippetEnd}
+            audioUrl={activeCampaign.audioUrl}
+            snippetUrl={activeCampaign.snippetUrl}
+            snippetStart={activeCampaign.snippetStart}
+            snippetEnd={activeCampaign.snippetEnd}
         />
       )}
 

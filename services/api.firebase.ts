@@ -214,17 +214,17 @@ export const firebaseApi = {
         },
 
         create: async (campaign: any): Promise<Campaign> => {
-            const [artworkUrl, audioUrl, snippetAudioUrl] = await Promise.all([
+            const [artworkUrl, audioUrl, snippetUrl] = await Promise.all([
                 uploadFile(`campaigns/${campaign.id}/artwork`, campaign.artworkUrl),
                 campaign.audioUrl ? uploadFile(`campaigns/${campaign.id}/audio`, campaign.audioUrl) : Promise.resolve(campaign.audioUrl),
-                campaign.snippetAudioUrl ? uploadFile(`campaigns/${campaign.id}/snippet`, campaign.snippetAudioUrl) : Promise.resolve(campaign.snippetAudioUrl)
+                campaign.snippetUrl ? uploadFile(`campaigns/${campaign.id}/snippet`, campaign.snippetUrl) : Promise.resolve(campaign.snippetUrl)
             ]);
 
             const newCampaign = { 
                 ...campaign, 
                 artworkUrl, 
-                audioUrl, 
-                snippetAudioUrl,
+                audioUrl,
+                snippetUrl,
                 createdAt: new Date().toISOString() 
             };
             await setDoc(doc(db, 'campaigns', campaign.id), newCampaign);
@@ -232,20 +232,14 @@ export const firebaseApi = {
         },
 
         update: async (campaign: Campaign): Promise<Campaign> => {
-            const [artworkUrl, audioUrl, snippetAudioUrl] = await Promise.all([
+            const [artworkUrl, audioUrl, snippetUrl] = await Promise.all([
                 uploadFile(`campaigns/${campaign.id}/artwork`, campaign.artworkUrl),
-                campaign.audioUrl ? uploadFile(`campaigns/${campaign.id}/audio`, campaign.audioUrl as any) : Promise.resolve(campaign.audioUrl),
-                campaign.snippetAudioUrl ? uploadFile(`campaigns/${campaign.id}/snippet`, campaign.snippetAudioUrl as any) : Promise.resolve(campaign.snippetAudioUrl)
+                campaign.audioUrl ? uploadFile(`campaigns/${campaign.id}/audio`, campaign.audioUrl) : Promise.resolve(campaign.audioUrl),
+                campaign.snippetUrl ? uploadFile(`campaigns/${campaign.id}/snippet`, campaign.snippetUrl) : Promise.resolve(campaign.snippetUrl)
             ]);
-
-            const updatedCampaign = { 
-                ...campaign, 
-                artworkUrl, 
-                audioUrl, 
-                snippetAudioUrl 
-            };
-            await setDoc(doc(db, 'campaigns', campaign.id), updatedCampaign);
-            return updatedCampaign;
+            const updated = { ...campaign, artworkUrl, audioUrl, snippetUrl };
+            await setDoc(doc(db, 'campaigns', campaign.id), updated);
+            return updated;
         },
 
         delete: async (id: string): Promise<void> => {
