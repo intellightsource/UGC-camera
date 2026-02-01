@@ -272,97 +272,119 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
     setShowAudioToast(false);
 
     // Helper to fetch with simple promise wrapper
-    const tryFetch = async (url: string) => {
-      const res = await fetch(url);
+    const tryFetch = async (url: string, init?: RequestInit) => {
+      const res = await fetch(url, init);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res;
     };
 
-    try {
-      let response: Response | undefined;
+    const fetchWithRetries = async () => {
+      let lastError: any = null;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          let response: Response | undefined;
 
-      // Retry Strategy: Direct -> Proxy 1 -> Proxy 2
-      try {
-        response = await tryFetch(initialUrl);
-      } catch (directErr) {
-        console.warn("Direct fetch failed, trying proxy...", directErr);
-
-        // Only try proxies for remote http/s URLs
-        if (
-          initialUrl.startsWith("http") &&
-          !initialUrl.includes("localhost") &&
-          !initialUrl.includes("127.0.0.1")
-        ) {
+          // Retry Strategy: Direct -> Proxy 1 -> Proxy 2
           try {
-            const proxyUrl = `https://corsproxy.io/?${encodeURIComponent(initialUrl)}`;
-            response = await tryFetch(proxyUrl);
-          } catch (proxyErr) {
-            console.warn("Primary proxy failed, trying backup...", proxyErr);
-            try {
-              const backupProxy = `https://api.allorigins.win/raw?url=${encodeURIComponent(initialUrl)}`;
-              response = await tryFetch(backupProxy);
-            } catch (backupErr) {
-              console.error("All fetch attempts failed");
-              throw directErr; // Throw original error if all fail
-            }
-          }
-        } else {
-          throw directErr;
-        }
-      }
+            response = await tryFetch(
+              initialUrl,
+              attempt === 0 ? undefined : { cache: "no-store" },
+            );
+          } catch (directErr) {
+            console.warn("Direct fetch failed, trying proxy...", directErr);
 
-      if (!response) throw new Error("No response received");
-
-      const reader = response.body?.getReader();
-      const contentLengthHeader = response.headers.get("Content-Length");
-      const contentLength = contentLengthHeader ? +contentLengthHeader : 0;
-
-      let receivedLength = 0;
-      const chunks: Uint8Array[] = [];
-
-      if (reader) {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-
-          if (value) {
-            chunks.push(value);
-            receivedLength += value.length;
-            if (contentLength > 0) {
-              setLoadingProgress(
-                Math.min(
-                  99,
-                  Math.round((receivedLength / contentLength) * 100),
-                ),
-              );
+            // Only try proxies for remote http/s URLs
+            if (
+              initialUrl.startsWith("http") &&
+              !initialUrl.includes("localhost") &&
+              !initialUrl.includes("127.0.0.1")
+            ) {
+              try {
+                const proxyUrl = `https://corsproxy.io/?${encodeURIComponent(initialUrl)}`;
+                response = await tryFetch(proxyUrl, { cache: "no-store" });
+              } catch (proxyErr) {
+                console.warn("Primary proxy failed, trying backup...", proxyErr);
+                try {
+                  const backupProxy = `https://api.allorigins.win/raw?url=${encodeURIComponent(initialUrl)}`;
+                  response = await tryFetch(backupProxy, { cache: "no-store" });
+                } catch (backupErr) {
+                  console.error("All fetch attempts failed");
+                  throw directErr; // Throw original error if all fail
+                }
+              }
             } else {
-              // Estimate progress for streams (approx 5MB song)
-              const estimatedSize = 5 * 1024 * 1024;
-              setLoadingProgress((prev) =>
-                Math.min(
-                  95,
-                  Math.round((receivedLength / estimatedSize) * 100),
-                ),
-              );
+              throw directErr;
             }
+          }
+
+          if (!response) throw new Error("No response received");
+
+          const reader = response.body?.getReader();
+          const contentLengthHeader = response.headers.get("Content-Length");
+          const contentLength = contentLengthHeader ? +contentLengthHeader : 0;
+
+          if (!reader) {
+            setLoadingProgress(99);
+            const data = await response.arrayBuffer();
+            return data;
+          }
+
+          let receivedLength = 0;
+          const chunks: Uint8Array[] = [];
+
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+
+            if (value) {
+              chunks.push(value);
+              receivedLength += value.length;
+              if (contentLength > 0) {
+                setLoadingProgress(
+                  Math.min(
+                    99,
+                    Math.round((receivedLength / contentLength) * 100),
+                  ),
+                );
+              } else {
+                // Estimate progress for streams (approx 5MB song)
+                const estimatedSize = 5 * 1024 * 1024;
+                setLoadingProgress((prev) =>
+                  Math.min(
+                    95,
+                    Math.round((receivedLength / estimatedSize) * 100),
+                  ),
+                );
+              }
+            }
+          }
+
+          const chunksAll = new Uint8Array(receivedLength);
+          let position = 0;
+          for (let chunk of chunks) {
+            chunksAll.set(chunk, position);
+            position += chunk.length;
+          }
+          return chunksAll.buffer;
+        } catch (err) {
+          lastError = err;
+          if (attempt === 0) {
+            await new Promise((resolve) => setTimeout(resolve, 250));
           }
         }
       }
+      throw lastError;
+    };
 
-      const chunksAll = new Uint8Array(receivedLength);
-      let position = 0;
-      for (let chunk of chunks) {
-        chunksAll.set(chunk, position);
-        position += chunk.length;
-      }
-
+    try {
+      const arrayBuffer = await fetchWithRetries();
       setLoadingProgress(100);
 
       // Decode
       const AudioContextClass =
         window.AudioContext || (window as any).webkitAudioContext;
       const tempCtx = new AudioContextClass();
-      const decodedBuffer = await tempCtx.decodeAudioData(chunksAll.buffer);
+      const decodedBuffer = await tempCtx.decodeAudioData(arrayBuffer);
 
       // Cache and Set
       storeAudioBuffer(initialUrl, decodedBuffer);
