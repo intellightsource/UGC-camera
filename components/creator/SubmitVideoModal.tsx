@@ -403,6 +403,7 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
     }
   }, [isOpen, audioUrl, snippetUrl]);
 
+
   useEffect(() => {
     loadAudio();
   }, [loadAudio]);
