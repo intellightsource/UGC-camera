@@ -1,6 +1,15 @@
 const audioCache = new Map<string, AudioBuffer>();
 const inFlight = new Map<string, Promise<AudioBuffer>>();
 
+import { getDownloadURL, ref } from "firebase/storage";
+import { storage } from "../firebase";
+
+const resolveStorageUrl = async (value: string) => {
+  if (!value) throw new Error("Missing audio URL");
+  if (value.startsWith("http")) return value;
+  return await getDownloadURL(ref(storage, value));
+};
+
 const decodeArrayBuffer = async (data: ArrayBuffer) => {
   const AudioContextClass =
     window.AudioContext || (window as any).webkitAudioContext;
@@ -24,11 +33,12 @@ const prefetchAudioBuffer = (url: string) => {
   if (inFlight.has(url)) return inFlight.get(url)!;
 
   const promise = (async () => {
-    const response = await fetch(url, { cache: "force-cache" });
+    const resolvedUrl = await resolveStorageUrl(url);
+    const response = await fetch(resolvedUrl, { cache: "force-cache" });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.arrayBuffer();
     const buffer = await decodeArrayBuffer(data);
-    audioCache.set(url, buffer);
+    audioCache.set(resolvedUrl, buffer);
     return buffer;
   })();
 

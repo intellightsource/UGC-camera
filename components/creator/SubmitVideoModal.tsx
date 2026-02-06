@@ -10,6 +10,8 @@ import {
   getInFlightAudioBuffer,
   storeAudioBuffer,
 } from "../../services/audioCache";
+import { getDownloadURL, ref } from "firebase/storage";
+import { storage } from "../../firebase";
 import PermissionStep from "./submit/PermissionStep";
 import StudioStep from "./submit/StudioStep";
 import PreviewStep from "./submit/PreviewStep";
@@ -232,6 +234,7 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
 
   // Handle Audio Fetch and Decode with Progress & Caching
   const loadAudio = useCallback(async () => {
+    const loadStartMs = performance.now();
     const sourceUrl = snippetUrl || audioUrl;
     if (!isOpen || !sourceUrl) {
       setIsAudioLoaded(false);
@@ -242,6 +245,18 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
     // Handle fallback: if audioUrl passed is a File object (IndexedDB quirk)
     if ((sourceUrl as any) instanceof Blob) {
       initialUrl = URL.createObjectURL(sourceUrl as any);
+    }
+
+    // Resolve Firebase Storage paths to download URLs to avoid 403/CORS issues.
+    if (!initialUrl.startsWith("http")) {
+      try {
+        const resolved = await getDownloadURL(ref(storage, initialUrl));
+        initialUrl = resolved;
+      } catch (e) {
+        console.warn("[audio] failed to resolve storage URL", {
+          path: initialUrl,
+        });
+      }
     }
 
     // 1. Check Cache First
@@ -271,109 +286,116 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
     setAudioError(null);
     setShowAudioToast(false);
 
-    // Helper to fetch with simple promise wrapper
-    const tryFetch = async (url: string, init?: RequestInit) => {
-      const res = await fetch(url, init);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res;
+    const DIRECT_TIMEOUT_MS = 4000;
+    const PROXY_TIMEOUT_MS = 5000;
+
+    // Helper to fetch with timeout
+    const tryFetch = async (
+      url: string,
+      timeoutMs: number,
+      init?: RequestInit,
+    ) => {
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const res = await fetch(url, {
+          ...init,
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          const httpError: any = new Error(`HTTP ${res.status}`);
+          httpError.status = res.status;
+          httpError.noRetry =
+            res.status === 401 || res.status === 403 || res.status === 404;
+          throw httpError;
+        }
+        return res;
+      } finally {
+        clearTimeout(timeoutId);
+      }
     };
 
     const fetchWithRetries = async () => {
-      let lastError: any = null;
-      for (let attempt = 0; attempt < 2; attempt += 1) {
-        try {
-          let response: Response | undefined;
+      const attemptStartMs = performance.now();
+      try {
+        const fetchStartMs = performance.now();
+        console.info("[audio] fetch attempt", {
+          attempt: 1,
+          mode: "direct",
+          url: initialUrl,
+          timeoutMs: DIRECT_TIMEOUT_MS,
+        });
+        const response = await tryFetch(initialUrl, DIRECT_TIMEOUT_MS, {
+          cache: "force-cache",
+        });
 
-          // Retry Strategy: Direct -> Proxy 1 -> Proxy 2
-          try {
-            response = await tryFetch(
-              initialUrl,
-              attempt === 0 ? undefined : { cache: "no-store" },
-            );
-          } catch (directErr) {
-            console.warn("Direct fetch failed, trying proxy...", directErr);
+        if (!response) throw new Error("No response received");
 
-            // Only try proxies for remote http/s URLs
-            if (
-              initialUrl.startsWith("http") &&
-              !initialUrl.includes("localhost") &&
-              !initialUrl.includes("127.0.0.1")
-            ) {
-              try {
-                const proxyUrl = `https://corsproxy.io/?${encodeURIComponent(initialUrl)}`;
-                response = await tryFetch(proxyUrl, { cache: "no-store" });
-              } catch (proxyErr) {
-                console.warn("Primary proxy failed, trying backup...", proxyErr);
-                try {
-                  const backupProxy = `https://api.allorigins.win/raw?url=${encodeURIComponent(initialUrl)}`;
-                  response = await tryFetch(backupProxy, { cache: "no-store" });
-                } catch (backupErr) {
-                  console.error("All fetch attempts failed");
-                  throw directErr; // Throw original error if all fail
-                }
-              }
+        const reader = response.body?.getReader();
+        const contentLengthHeader = response.headers.get("Content-Length");
+        const contentLength = contentLengthHeader ? +contentLengthHeader : 0;
+
+        if (!reader) {
+          setLoadingProgress(99);
+          const data = await response.arrayBuffer();
+          const fetchEndMs = performance.now();
+          console.info("[audio] fetch complete (no-stream)", {
+            bytes: data.byteLength,
+            ms: Math.round(fetchEndMs - fetchStartMs),
+            url: initialUrl,
+          });
+          return data;
+        }
+
+        let receivedLength = 0;
+        const chunks: Uint8Array[] = [];
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          if (value) {
+            chunks.push(value);
+            receivedLength += value.length;
+            if (contentLength > 0) {
+              setLoadingProgress(
+                Math.min(99, Math.round((receivedLength / contentLength) * 100)),
+              );
             } else {
-              throw directErr;
+              // Estimate progress for streams (approx 5MB song)
+              const estimatedSize = 5 * 1024 * 1024;
+              setLoadingProgress((prev) =>
+                Math.min(
+                  95,
+                  Math.round((receivedLength / estimatedSize) * 100),
+                ),
+              );
             }
-          }
-
-          if (!response) throw new Error("No response received");
-
-          const reader = response.body?.getReader();
-          const contentLengthHeader = response.headers.get("Content-Length");
-          const contentLength = contentLengthHeader ? +contentLengthHeader : 0;
-
-          if (!reader) {
-            setLoadingProgress(99);
-            const data = await response.arrayBuffer();
-            return data;
-          }
-
-          let receivedLength = 0;
-          const chunks: Uint8Array[] = [];
-
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-
-            if (value) {
-              chunks.push(value);
-              receivedLength += value.length;
-              if (contentLength > 0) {
-                setLoadingProgress(
-                  Math.min(
-                    99,
-                    Math.round((receivedLength / contentLength) * 100),
-                  ),
-                );
-              } else {
-                // Estimate progress for streams (approx 5MB song)
-                const estimatedSize = 5 * 1024 * 1024;
-                setLoadingProgress((prev) =>
-                  Math.min(
-                    95,
-                    Math.round((receivedLength / estimatedSize) * 100),
-                  ),
-                );
-              }
-            }
-          }
-
-          const chunksAll = new Uint8Array(receivedLength);
-          let position = 0;
-          for (let chunk of chunks) {
-            chunksAll.set(chunk, position);
-            position += chunk.length;
-          }
-          return chunksAll.buffer;
-        } catch (err) {
-          lastError = err;
-          if (attempt === 0) {
-            await new Promise((resolve) => setTimeout(resolve, 250));
           }
         }
+
+        const chunksAll = new Uint8Array(receivedLength);
+        let position = 0;
+        for (let chunk of chunks) {
+          chunksAll.set(chunk, position);
+          position += chunk.length;
+        }
+        const fetchEndMs = performance.now();
+        console.info("[audio] fetch complete", {
+          bytes: receivedLength,
+          ms: Math.round(fetchEndMs - fetchStartMs),
+          url: initialUrl,
+        });
+        return chunksAll.buffer;
+      } catch (err) {
+        const attemptEndMs = performance.now();
+        console.warn("[audio] fetch attempt failed", {
+          attempt: 1,
+          ms: Math.round(attemptEndMs - attemptStartMs),
+          url: initialUrl,
+        });
+        throw err;
       }
-      throw lastError;
     };
 
     try {
@@ -381,16 +403,28 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
       setLoadingProgress(100);
 
       // Decode
+      const decodeStartMs = performance.now();
       const AudioContextClass =
         window.AudioContext || (window as any).webkitAudioContext;
       const tempCtx = new AudioContextClass();
       const decodedBuffer = await tempCtx.decodeAudioData(arrayBuffer);
+      const decodeEndMs = performance.now();
 
       // Cache and Set
       storeAudioBuffer(initialUrl, decodedBuffer);
       audioBufferRef.current = decodedBuffer;
       setIsAudioLoaded(true);
 
+      const loadEndMs = performance.now();
+      console.info("[audio] decode complete", {
+        ms: Math.round(decodeEndMs - decodeStartMs),
+        durationSec: Number(decodedBuffer.duration.toFixed(2)),
+        sampleRate: decodedBuffer.sampleRate,
+      });
+      console.info("[audio] total load", {
+        ms: Math.round(loadEndMs - loadStartMs),
+        url: initialUrl,
+      });
       tempCtx.close().catch(() => {});
     } catch (err: any) {
       console.error("Audio Load Error:", err);

@@ -25,6 +25,17 @@ const uploadFile = async (path: string, fileOrDataUrl: string | File | undefined
     return await getDownloadURL(storageRef);
 };
 
+const resolveStorageUrl = async (value?: string) => {
+    if (!value) return value || '';
+    if (value.startsWith('http')) return value;
+    try {
+        return await getDownloadURL(ref(storage, value));
+    } catch (e) {
+        console.warn('Failed to resolve storage URL', { value });
+        return value;
+    }
+};
+
 // Background task to ensure user data integrity without blocking UI
 const healUserProfileInBackground = async (uid: string, email: string) => {
     try {
@@ -210,14 +221,29 @@ export const firebaseApi = {
         list: async (): Promise<Campaign[]> => {
             const q = query(collection(db, 'campaigns'));
             const snapshot = await getDocs(q);
-            return snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as Campaign));
+            const campaigns = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as Campaign));
+            return await Promise.all(campaigns.map(async (c: Campaign) => {
+                const [audioUrl, snippetUrl] = await Promise.all([
+                    resolveStorageUrl(c.audioUrl),
+                    resolveStorageUrl(c.snippetUrl)
+                ]);
+                return { ...c, audioUrl, snippetUrl };
+            }));
         },
 
         create: async (campaign: any): Promise<Campaign> => {
+            const sameAudioAndSnippet = campaign.audioUrl === campaign.snippetUrl;
+            const snippetUpload = campaign.snippetUrl
+                ? uploadFile(`campaigns/${campaign.id}/snippet`, campaign.snippetUrl)
+                : Promise.resolve(campaign.snippetUrl);
+            const audioUpload = campaign.audioUrl
+                ? (sameAudioAndSnippet ? snippetUpload : uploadFile(`campaigns/${campaign.id}/audio`, campaign.audioUrl))
+                : Promise.resolve(campaign.audioUrl);
+
             const [artworkUrl, audioUrl, snippetUrl] = await Promise.all([
                 uploadFile(`campaigns/${campaign.id}/artwork`, campaign.artworkUrl),
-                campaign.audioUrl ? uploadFile(`campaigns/${campaign.id}/audio`, campaign.audioUrl) : Promise.resolve(campaign.audioUrl),
-                campaign.snippetUrl ? uploadFile(`campaigns/${campaign.id}/snippet`, campaign.snippetUrl) : Promise.resolve(campaign.snippetUrl)
+                audioUpload,
+                snippetUpload
             ]);
 
             const newCampaign = { 
@@ -232,10 +258,18 @@ export const firebaseApi = {
         },
 
         update: async (campaign: Campaign): Promise<Campaign> => {
+            const sameAudioAndSnippet = campaign.audioUrl === campaign.snippetUrl;
+            const snippetUpload = campaign.snippetUrl
+                ? uploadFile(`campaigns/${campaign.id}/snippet`, campaign.snippetUrl)
+                : Promise.resolve(campaign.snippetUrl);
+            const audioUpload = campaign.audioUrl
+                ? (sameAudioAndSnippet ? snippetUpload : uploadFile(`campaigns/${campaign.id}/audio`, campaign.audioUrl))
+                : Promise.resolve(campaign.audioUrl);
+
             const [artworkUrl, audioUrl, snippetUrl] = await Promise.all([
                 uploadFile(`campaigns/${campaign.id}/artwork`, campaign.artworkUrl),
-                campaign.audioUrl ? uploadFile(`campaigns/${campaign.id}/audio`, campaign.audioUrl) : Promise.resolve(campaign.audioUrl),
-                campaign.snippetUrl ? uploadFile(`campaigns/${campaign.id}/snippet`, campaign.snippetUrl) : Promise.resolve(campaign.snippetUrl)
+                audioUpload,
+                snippetUpload
             ]);
             const updated = { ...campaign, artworkUrl, audioUrl, snippetUrl };
             await setDoc(doc(db, 'campaigns', campaign.id), updated);

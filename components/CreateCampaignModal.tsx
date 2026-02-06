@@ -83,7 +83,7 @@ const CreateCampaignModal: React.FC<CreateCampaignModalProps> = ({
   isReadOnly = false,
   minSnippetDuration = MIN_SNIPPET_DURATION,
   maxSnippetDuration = MAX_SNIPPET_DURATION,
-  snippetBitrate = 64
+  snippetBitrate = 32
 }) => {
   const [step, setStep] = useState(1);
   const [songFile, setSongFile] = useState<File | null>(null);
@@ -427,7 +427,7 @@ const CreateCampaignModal: React.FC<CreateCampaignModalProps> = ({
           }
 
           // Use 96kbps for good balance (smaller files, faster encode, quality sufficient for music)
-          const mp3encoder = new window.lamejs.Mp3Encoder(1, audioBuffer.sampleRate, 96); 
+          const mp3encoder = new window.lamejs.Mp3Encoder(1, audioBuffer.sampleRate, 16); 
           const samples = audioBuffer.getChannelData(0);
           
           // Convert Float32 to Int16
