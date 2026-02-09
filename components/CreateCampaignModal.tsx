@@ -497,7 +497,7 @@ const CreateCampaignModal: React.FC<CreateCampaignModalProps> = ({
       const mp3encoder = new window.lamejs.Mp3Encoder(
         1,
         audioBuffer.sampleRate,
-        16,
+        320,
       );
       const samples = audioBuffer.getChannelData(0);
 
