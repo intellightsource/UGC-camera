@@ -1480,8 +1480,19 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
   };
 
   const handleRetake = () => {
+    // Return to studio immediately and reset preview state
     setStep("STUDIO");
     chunksRef.current = [];
+    setVideoFile(null);
+    setShowTextTools(false);
+    setDraggingSticker(null);
+
+    if (previewVideoRef.current) {
+      previewVideoRef.current.pause();
+      previewVideoRef.current.currentTime = 0;
+    }
+
+    startCamera();
   };
 
   if (!isOpen) return null;

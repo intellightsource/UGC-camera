@@ -26,13 +26,10 @@ const CreatorDashboard: React.FC<CreatorDashboardProps> = ({ user, onLogout }) =
   // Data State lifted from DiscoverPage
   const [allCampaigns, setAllCampaigns] = useState<Campaign[]>([]);
   const [isLoadingCampaigns, setIsLoadingCampaigns] = useState(true);
-  const [dateRange, setDateRange] = useState<DateRange>(() => {
-      const now = new Date();
-      return {
-          start: new Date(now.getFullYear(), now.getMonth(), 1),
-          end: new Date(now.getFullYear(), now.getMonth() + 1, 0)
-      };
-  });
+  const [dateRange, setDateRange] = useState<DateRange>(() => ({
+      start: null,
+      end: null
+  }));
 
   // Global Player State
   const [activeCampaign, setActiveCampaign] = useState<Campaign | null>(null);

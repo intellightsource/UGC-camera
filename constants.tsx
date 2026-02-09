@@ -37,7 +37,7 @@ export const ICONS: { [key: string]: React.ReactNode } = {
   ),
   points: (
      <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-pink-400" viewBox="0 0 20 20" fill="currentColor">
-      <path fillRule="evenodd" d="M5 2a1 1 0 011 1v1h1a1 1 0 010 2H6v1a1 1 0 01-2 0V6H3a1 1 0 010-2h1V3a1 1 0 011-1zm0 10a1 1 0 011 1v1h1a1 1 0 110 2H6v1a1 1 0 11-2 0v-1H3a1 1 0 110-2h1v-1a1 1 0 011-1zM12 2a1 1 0 01.967.744L14.146 7.2 17.4a1 1 0 01.744 1.253l-1.928 5.142a1 1 0 01-1.253.744l-5.445-1.928a1 1 0 01-.744-1.253L10.7 6.059A1 1 0 0112 5.2V2z" clipRule="evenodd" />
+      <path d="M10 1.5l2.3 4.66 5.14.75-3.72 3.62.88 5.12L10 13.2l-4.6 2.42.88-5.12-3.72-3.62 5.14-.75L10 1.5z" />
     </svg>
   ),
   tiktok: (
