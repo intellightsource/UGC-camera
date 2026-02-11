@@ -12,6 +12,8 @@ interface PreviewStepProps {
   onToggleVolumeControl: () => void;
   showTextTools: boolean;
   onToggleTextTools: () => void;
+  showEmojiTools: boolean;
+  onToggleEmojiTools: () => void;
   showFilters: boolean;
   onToggleFilters: () => void;
   overlayContainerRef: React.RefObject<HTMLDivElement>;
@@ -66,7 +68,9 @@ const PreviewStep: React.FC<PreviewStepProps> = ({
   showVolumeControl,
   onToggleVolumeControl,
   showTextTools,
+  showEmojiTools,
   onToggleTextTools,
+  onToggleEmojiTools,
   showFilters,
   onToggleFilters,
   overlayContainerRef,
@@ -147,6 +151,13 @@ const PreviewStep: React.FC<PreviewStepProps> = ({
           <span className="text-[10px]">Sticker</span>
         </button>
         <button
+          onClick={onToggleEmojiTools}
+          className="flex flex-col items-center gap-1 text-white drop-shadow-md"
+        >
+          {ICONS.emoji}
+          <span className="text-[10px]">Emoji</span>
+        </button>
+        <button
           onClick={onToggleFilters}
           className="flex flex-col items-center gap-1 text-white drop-shadow-md"
         >
@@ -221,62 +232,90 @@ const PreviewStep: React.FC<PreviewStepProps> = ({
           <p className="mt-2 text-[10px] text-white/60">
             Drag text on screen to position.
           </p>
-          <div className="mt-4">
-            <label className="text-white text-[11px] mb-2 block uppercase tracking-widest">
-              Emoji
-            </label>
-            <div className="flex flex-wrap gap-2 mb-3">
-              {emojiOptions.map((emoji) => {
-                const isActive = emojiSticker === emoji;
-                return (
-                  <button
-                    key={emoji}
-                    onClick={() => onToggleEmoji(emoji)}
-                    className={`w-9 h-9 rounded-lg flex items-center justify-center text-lg border transition-all ${isActive ? "border-purple-400 bg-purple-500/20 shadow-[0_0_10px_rgba(168,85,247,0.35)]" : "border-white/10 bg-white/5 hover:bg-white/10"}`}
-                  >
-                    {emoji}
-                  </button>
-                );
-              })}
-            </div>
-            <label className="text-white text-[11px] mb-2 block uppercase tracking-widest">
-              Emoji Size
-            </label>
-            <input
-              type="range"
-              min="24"
-              max="140"
-              step="1"
-              value={emojiSize}
-              onChange={(e) => onEmojiSizeChange(parseInt(e.target.value, 10))}
-              className="w-full accent-purple-500 h-1 bg-gray-600 rounded-lg cursor-pointer"
-            />
-            <p className="mt-2 text-[10px] text-white/60">
-              Drag emoji on screen to position.
-            </p>
-            <div className="mt-4 border-t border-white/10 pt-3">
-              <div className="flex items-center justify-between">
-                <span className="text-white text-[11px] uppercase tracking-widest">
-                  Tracked sticker
-                </span>
-                <button
-                  onClick={onToggleTrackedSticker}
-                  className={`px-3 py-1 rounded-full text-[10px] font-semibold border transition-colors ${
-                    isTrackedStickerOn
-                      ? "bg-purple-500/30 text-purple-200 border-purple-400"
-                      : "bg-white/5 text-white/70 border-white/10 hover:bg-white/10"
-                  }`}
-                >
-                  {isTrackedStickerOn ? "On" : "Off"}
-                </button>
-              </div>
-              <p className="mt-2 text-[10px] text-white/60">
-                Face-tracked flower crown with fallback to static.
-              </p>
-            </div>
-          </div>
         </div>
       )}
+
+      {showEmojiTools && <div
+        ref={stickerPanelRef}
+        className="absolute bg-black/80 backdrop-blur rounded-xl p-4 z-30 w-60 border border-white/10"
+        style={{
+          left: `${stickerPanelPosition.x}%`,
+          top: `${stickerPanelPosition.y}%`,
+          transform: "translate(-50%, -50%)",
+        }}
+      >
+        <div
+          className="flex items-center justify-between mb-3 cursor-move select-none text-white/70 text-[10px] uppercase tracking-widest px-2 py-2 -mx-2 -mt-2 rounded-t-lg bg-white/5"
+          onMouseDown={onStickerPanelDragStart}
+          onTouchStart={onStickerPanelDragStart}
+          style={{ touchAction: "none" }}
+        >
+          <span>Sticker</span>
+          <span>Drag</span>
+        </div>
+        <div className="mt-4">
+          <label className="text-white text-[11px] mb-2 block uppercase tracking-widest">
+            Emoji
+          </label>
+          <div className="flex flex-wrap gap-2 mb-3">
+            {emojiOptions.map((emoji) => {
+              const isActive = emojiSticker === emoji;
+              return (
+                <button
+                  key={emoji}
+                  onClick={() => onToggleEmoji(emoji)}
+                  className={`w-9 h-9 rounded-lg flex items-center justify-center text-lg border transition-all ${isActive ? "border-purple-400 bg-purple-500/20 shadow-[0_0_10px_rgba(168,85,247,0.35)]" : "border-white/10 bg-white/5 hover:bg-white/10"}`}
+                >
+                  {emoji}
+                </button>
+              );
+            })}
+          </div>
+          <label className="text-white text-[11px] mb-2 block uppercase tracking-widest">
+            Emoji Size
+          </label>
+          <input
+            type="range"
+            min="24"
+            max="140"
+            step="1"
+            value={emojiSize}
+            onChange={(e) => onEmojiSizeChange(parseInt(e.target.value, 10))}
+            className="w-full accent-purple-500 h-1 bg-gray-600 rounded-lg cursor-pointer"
+          />
+          <p className="mt-2 text-[10px] text-white/60">
+            Drag emoji on screen to position.
+          </p>
+          <div className="mt-4 border-t border-white/10 pt-3">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-white text-[11px] uppercase tracking-widest">
+                Tracked sticker
+              </span>
+              <button
+                onClick={onToggleTrackedSticker}
+                type="button"
+                role="switch"
+                aria-checked={isTrackedStickerOn}
+                aria-label={`Tracked sticker ${isTrackedStickerOn ? "on" : "off"}`}
+                className={`relative inline-flex h-6 w-12 items-center rounded-full border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-400/70 ${isTrackedStickerOn
+                  ? "bg-purple-500/40 border-purple-300"
+                  : "bg-white/10 border-white/20 hover:bg-white/15"
+                  }`}
+              >
+                <span className="sr-only">Toggle tracked sticker</span>
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${isTrackedStickerOn ? "translate-x-[1.625rem]" : "translate-x-1"
+                    }`}
+                />
+              </button>
+            </div>
+            <p className="mt-2 text-[10px] text-white/60">
+              Face-tracked flower crown with fallback to static.
+            </p>
+          </div>
+        </div>
+      </div>
+      }
 
       {showFilters && (
         <div className="absolute bottom-24 left-0 right-0 p-4 bg-black/60 backdrop-blur-md z-30">
@@ -341,3 +380,4 @@ const PreviewStep: React.FC<PreviewStepProps> = ({
 };
 
 export default PreviewStep;
+

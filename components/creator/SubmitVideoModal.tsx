@@ -73,7 +73,8 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
   const [isLowLightOn, setIsLowLightOn] = useState(false);
   const [activeFilter, setActiveFilter] = useState<FilterType>("none");
   const [facingMode, setFacingMode] = useState<FacingMode>("user");
-  const [countdownSeconds, setCountdownSeconds] = useState<CountdownSeconds>(0);
+  const [countdownSeconds, setCountdownSeconds] =
+    useState<CountdownSeconds>(0);
   const [isCountingDown, setIsCountingDown] = useState(false);
   const [gridMode, setGridMode] = useState<GridMode>("off");
 
@@ -114,11 +115,12 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
   const [emojiPosition, setEmojiPosition] = useState({ x: 50, y: 50 });
   const [isTrackedStickerOn, setIsTrackedStickerOn] = useState(false);
   const [showTextTools, setShowTextTools] = useState(false);
+  const [showEmojiTools, setShowEmojiTools] = useState(false);
   const [volume, setVolume] = useState(1);
   const [showVolumeControl, setShowVolumeControl] = useState(false);
-  const [draggingSticker, setDraggingSticker] = useState<
-    "text" | "emoji" | null
-  >(null);
+  const [draggingSticker, setDraggingSticker] = useState<"text" | "emoji" | null>(
+    null,
+  );
   const [showFilters, setShowFilters] = useState(false);
   const [showCountdownOptions, setShowCountdownOptions] = useState(false);
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -358,10 +360,7 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
             receivedLength += value.length;
             if (contentLength > 0) {
               setLoadingProgress(
-                Math.min(
-                  99,
-                  Math.round((receivedLength / contentLength) * 100),
-                ),
+                Math.min(99, Math.round((receivedLength / contentLength) * 100)),
               );
             } else {
               // Estimate progress for streams (approx 5MB song)
@@ -427,7 +426,7 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
         ms: Math.round(loadEndMs - loadStartMs),
         url: initialUrl,
       });
-      tempCtx.close().catch(() => {});
+      tempCtx.close().catch(() => { });
     } catch (err: any) {
       console.error("Audio Load Error:", err);
       setAudioError(
@@ -438,6 +437,7 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
       setTimeout(() => setShowAudioToast(false), 4000);
     }
   }, [isOpen, audioUrl, snippetUrl]);
+
 
   useEffect(() => {
     loadAudio();
@@ -508,7 +508,7 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
     if (previewSourceRef.current) {
       try {
         previewSourceRef.current.stop();
-      } catch (e) {}
+      } catch (e) { }
       previewSourceRef.current = null;
     }
     setIsPlayingMusic(false);
@@ -629,7 +629,7 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
       if (backingTrackSourceRef.current) {
         try {
           backingTrackSourceRef.current.stop();
-        } catch (e) {}
+        } catch (e) { }
         backingTrackSourceRef.current = null;
       }
       audioContextRef.current.close().catch((e) => console.warn(e));
@@ -772,7 +772,7 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
       const options: MediaRecorderOptions = {
         mimeType: mimeType || undefined,
         videoBitsPerSecond: 1500000, // 1.5 Mbps
-        audioBitsPerSecond: 512000, // 512 kbps
+        audioBitsPerSecond: 128000, // 128 kbps
       };
 
       const recorder = new MediaRecorder(combinedStream, options);
@@ -847,7 +847,7 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
       if (backingTrackSourceRef.current) {
         try {
           backingTrackSourceRef.current.stop();
-        } catch (e) {}
+        } catch (e) { }
       }
       setIsPlayingMusic(false);
 
@@ -1160,14 +1160,14 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
     updateTrackedStickerFromLandmarks,
   ]);
 
-  useEffect(() => {
-    if (step !== "PREVIEW") {
-      setShowTextTools(false);
-      setDraggingSticker(null);
-    } else {
-      setShowTextTools(true);
-    }
-  }, [step]);
+  // useEffect(() => {
+  //   if (step !== "PREVIEW") {
+  //     setShowTextTools(false);
+  //     setDraggingSticker(null);
+  //   } else {
+  //     setShowTextTools(true);
+  //   }
+  // }, [step]);
 
   const getPointerPosition = (
     e: React.MouseEvent | React.TouchEvent,
@@ -1279,7 +1279,9 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
   };
 
   const handleStickerPanelDragStart = (
-    e: React.MouseEvent<HTMLDivElement> | React.TouchEvent<HTMLDivElement>,
+    e:
+      | React.MouseEvent<HTMLDivElement>
+      | React.TouchEvent<HTMLDivElement>,
   ) => {
     const pointer = getPointerPosition(e);
     if (!pointer) return;
@@ -1325,23 +1327,25 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
   }, [isDraggingStickerPanel]);
 
   const handleStickerDragStart = (
-    e:
-      | React.MouseEvent<HTMLCanvasElement>
-      | React.TouchEvent<HTMLCanvasElement>,
+    e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>,
   ) => {
     const pointer = getPointerPosition(e);
     if (!pointer) return;
-    const isOnEmoji = isPointerOnEmojiSticker(pointer.clientX, pointer.clientY);
-    const isOnText = isPointerOnTextSticker(pointer.clientX, pointer.clientY);
+    const isOnEmoji = isPointerOnEmojiSticker(
+      pointer.clientX,
+      pointer.clientY,
+    );
+    const isOnText = isPointerOnTextSticker(
+      pointer.clientX,
+      pointer.clientY,
+    );
     if (!isOnEmoji && !isOnText) return;
     e.preventDefault();
     setDraggingSticker(isOnEmoji ? "emoji" : "text");
   };
 
   const handleStickerDragMove = (
-    e:
-      | React.MouseEvent<HTMLCanvasElement>
-      | React.TouchEvent<HTMLCanvasElement>,
+    e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>,
   ) => {
     if (!draggingSticker) return;
     const pointer = getPointerPosition(e);
@@ -1377,26 +1381,32 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
 
       if (previewVideo.readyState < 2) {
         await new Promise<void>((resolve) => {
-          previewVideo.addEventListener("loadeddata", () => resolve(), {
-            once: true,
-          });
+          previewVideo.addEventListener(
+            "loadeddata",
+            () => resolve(),
+            { once: true },
+          );
         });
       }
 
+      const overlayCanvas = overlayCanvasRef.current;
+      const exportWidth =
+        overlayCanvas?.width || previewVideo.videoWidth || 720;
+      const exportHeight =
+        overlayCanvas?.height || previewVideo.videoHeight || 1280;
+
       const compositor = createCanvasCompositedRecorder({
         video: previewVideo,
-        overlayCanvas: overlayCanvasRef.current,
-        width: previewVideo.videoWidth || 720,
-        height: previewVideo.videoHeight || 1280,
+        overlayCanvas,
+        width: exportWidth,
+        height: exportHeight,
         fps: 30,
         background: "#000",
       });
       compositorRef.current = compositor;
       compositor.startPreview();
 
-      const audioStream = previewVideo.captureStream?.() as
-        | MediaStream
-        | undefined;
+      const audioStream = previewVideo.captureStream?.() as MediaStream | undefined;
       const audioTrack = audioStream?.getAudioTracks()[0] || null;
       const videoTrack = compositor.stream.getVideoTracks()[0];
       const combinedStream = new MediaStream(
@@ -1449,6 +1459,13 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
         setTimeout(() => {
           onSubmit(finalFile);
           onClose();
+          
+          // Reset Studio State
+          setStickerText("");
+          setStickerSize(42);
+          setStickerPosition({ x: 50, y: 50 });
+          setEmojiSticker(null);
+          setIsPlayingMusic(false);
         }, 2000);
       })
       .catch((error) => {
@@ -1465,12 +1482,15 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
   };
 
   const handlePreviewPointerDown = (
-    event: React.MouseEvent<HTMLDivElement> | React.TouchEvent<HTMLDivElement>,
+    event:
+      | React.MouseEvent<HTMLDivElement>
+      | React.TouchEvent<HTMLDivElement>,
   ) => {
-    if (!showTextTools) return;
+    if (!showTextTools && !showEmojiTools) return;
     const target = event.target as Node;
     if (stickerPanelRef.current && !stickerPanelRef.current.contains(target)) {
       setShowTextTools(false);
+      setShowEmojiTools(false);
     }
   };
 
@@ -1480,6 +1500,7 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
     chunksRef.current = [];
     setVideoFile(null);
     setShowTextTools(false);
+    setShowEmojiTools(false);
     setDraggingSticker(null);
 
     if (previewVideoRef.current) {
@@ -1498,6 +1519,13 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
           onClose();
+
+          // Reset Studio State
+          setStickerText("");
+          setStickerSize(42);
+          setStickerPosition({ x: 50, y: 50 });
+          setEmojiSticker(null);
+          setIsPlayingMusic(false);
         }
       }}
     >
@@ -1599,7 +1627,15 @@ const SubmitVideoModal: React.FC<SubmitVideoModalProps> = ({
                 setShowVolumeControl((prev) => !prev)
               }
               showTextTools={showTextTools}
-              onToggleTextTools={() => setShowTextTools((prev) => !prev)}
+              showEmojiTools={showEmojiTools}
+              onToggleTextTools={() => {
+                setShowTextTools((prev) => !prev);
+                setShowEmojiTools(false);
+              }}
+              onToggleEmojiTools={() => {
+                setShowEmojiTools((prev) => !prev);
+                setShowTextTools(false);
+              }}
               showFilters={showFilters}
               onToggleFilters={() => setShowFilters((prev) => !prev)}
               overlayContainerRef={overlayContainerRef}

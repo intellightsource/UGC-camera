@@ -31,18 +31,20 @@ const pickMimeType = (preferred?: string) => {
 
 const drawCover = (
   ctx: CanvasRenderingContext2D,
-  video: HTMLVideoElement,
+  source: CanvasImageSource,
+  sourceWidth: number,
+  sourceHeight: number,
   width: number,
   height: number,
 ) => {
-  const vw = Math.max(1, video.videoWidth || width);
-  const vh = Math.max(1, video.videoHeight || height);
+  const vw = Math.max(1, sourceWidth || width);
+  const vh = Math.max(1, sourceHeight || height);
   const scale = Math.max(width / vw, height / vh);
   const sw = vw * scale;
   const sh = vh * scale;
   const sx = (width - sw) / 2;
   const sy = (height - sh) / 2;
-  ctx.drawImage(video, sx, sy, sw, sh);
+  ctx.drawImage(source, sx, sy, sw, sh);
 };
 
 export const createCanvasCompositedRecorder = (
@@ -72,11 +74,25 @@ export const createCanvasCompositedRecorder = (
     }
 
     if (video.readyState >= 2) {
-      drawCover(ctx, video, canvas.width, canvas.height);
+      drawCover(
+        ctx,
+        video,
+        video.videoWidth || canvas.width,
+        video.videoHeight || canvas.height,
+        canvas.width,
+        canvas.height,
+      );
     }
 
     if (overlayCanvas) {
-      ctx.drawImage(overlayCanvas, 0, 0, canvas.width, canvas.height);
+      drawCover(
+        ctx,
+        overlayCanvas,
+        overlayCanvas.width || canvas.width,
+        overlayCanvas.height || canvas.height,
+        canvas.width,
+        canvas.height,
+      );
     }
 
     rafId = requestAnimationFrame(drawFrame);
